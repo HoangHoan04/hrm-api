@@ -1,155 +1,113 @@
-# HRM API - Database Migration Guide
+# HRM API (SmartHRM)
 
-Backend được phát triển bằng .NET 10 Clean Architecture. Hệ thống sử dụng Entity Framework Core với PostgreSQL.
+Máy chủ của **SmartHRM**, phân hệ nhân sự trong bộ ERP. API phục vụ cả trang quản trị cho phòng nhân sự và ứng dụng di động cho nhân viên, bao trùm từ tuyển dụng, hồ sơ, chấm công, nghỉ phép, tính lương đến đào tạo và đánh giá.
 
-## 1. Cơ chế Tự động Tạo và Cập nhật Database
+Viết bằng .NET 10 theo Clean Architecture, MediatR, EF Core và PostgreSQL.
 
-Hệ thống **tự tạo database (UTF-8) nếu chưa tồn tại**, rồi mới chạy migration. Điều này áp dụng cho cả:
+- Trang quản trị: [hrm-admin](https://github.com/HoangHoan04/hrm-admin)
+- Ứng dụng nhân viên: [hrm-mobile](https://github.com/HoangHoan04/hrm-mobile)
 
-- **`dotnet run`** (khởi chạy API)
-- **`dotnet ef database update`** (chạy migration bằng CLI)
+## Tính năng
 
-Luồng xử lý:
+| Nhóm               | Nội dung                                                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tổ chức            | Công ty, chi nhánh, phòng ban, bộ phận, chức vụ, sơ đồ tổ chức, định biên                                                                    |
+| Nhân sự            | Hồ sơ, người phụ thuộc, bằng cấp, chứng chỉ, giấy tờ, lịch sử lương, vòng đời nhân viên, nhập xuất Excel                                     |
+| Hợp đồng           | Loại hợp đồng, hợp đồng lao động, đánh giá gia hạn, điều chuyển có ngày hiệu lực                                                             |
+| Chấm công          | Chấm công GPS trong bán kính chi nhánh (mặc định 200 m), ca, lịch làm việc, nhập file chấm công CSV, tổng hợp tháng, giờ đêm, khiếu nại công |
+| Tăng ca, nghỉ phép | Đơn tăng ca, đơn nghỉ, loại nghỉ, quỹ phép, ngày lễ                                                                                          |
+| Lương              | Xem trước, chạy và chốt lương từ bảng công; phụ cấp, tạm ứng, thưởng, khấu trừ; phiếu lương; file ngân hàng, BHXH và kế toán                 |
+| Tuyển dụng         | Yêu cầu, kế hoạch, nguồn, mô tả công việc, ứng viên, lịch phỏng vấn, tiêu chí đánh giá                                                       |
+| Hiệu suất          | Chu kỳ đánh giá, mục tiêu và kết quả KPI, đánh giá 360, khung năng lực                                                                       |
+| Đào tạo            | Khóa học, tài liệu, trắc nghiệm, ghi danh, kết quả, tiến độ                                                                                  |
+| Kỷ luật, tài sản   | Loại vi phạm và vi phạm; loại tài sản, tài sản, phiếu cấp phát và thu hồi                                                                    |
+| Quy trình duyệt    | Định nghĩa bước duyệt, mẫu biểu, hộp thư duyệt; áp dụng cho nghỉ phép, tăng ca, khiếu nại công, điều chuyển, vi phạm, yêu cầu tuyển dụng     |
+| Hệ thống           | Vai trò, quyền, phạm vi dữ liệu, nhật ký, giới hạn IP, lưu trữ dữ liệu, lịch báo cáo, thông báo thời gian thực qua SignalR                   |
 
-1. Kết nối PostgreSQL qua database `postgres`
-2. Kiểm tra database trong connection string đã tồn tại chưa
-3. Nếu **chưa có** → tạo mới với `ENCODING UTF8`
-4. Nếu **đã có** nhưng **không phải UTF-8** → dừng và báo lỗi (cần drop database cũ)
-5. Chạy toàn bộ migration còn thiếu
+API nằm dưới `/api/v1`, phần cho ứng dụng di động ở `/api/v1/mobile`, kênh thông báo ở `/hubs/notifications`.
 
-Sau migration, tài khoản mặc định đã sẵn sàng (seed trong migration, **không** reset mật khẩu khi chạy lại API):
+### Chưa hoàn thiện
 
-| Username | Password    |
-| -------- | ----------- |
-| `admin`  | `admin123@` |
+- Đăng nhập Google, Microsoft: có mục cấu hình nhưng chưa có API.
+- SMS, Zalo OA, khóa API cho bên thứ ba, quản lý webhook: mới có bảng dữ liệu, chưa có API.
+- Mức giảm trừ gia cảnh và biểu thuế TNCN đang **viết cứng** trong `VietnamPitCalculator` (11 triệu cho bản thân, 4,4 triệu mỗi người phụ thuộc, 7 bậc). Màn hình cấu hình tỷ lệ theo năm chưa ảnh hưởng tới phần tính lương. Phải đối chiếu quy định thuế đang áp dụng trước khi trả lương thật.
 
-Các file liên quan:
+## Chạy trên máy
 
-- `DatabaseBootstrap.cs` — tạo/kiểm tra database UTF-8
-- `ApplicationDbContextFactory.cs` — hook cho lệnh `dotnet ef`
-- Migration `AddAuthAndActionLog` — seed admin mặc định
-
-Do đó, bạn chỉ cần cấu hình đúng Connection String trong [appsettings.json](HrmApi.WebApi/appsettings.json), PostgreSQL phải đang chạy, rồi chạy API hoặc lệnh migration — database sẽ được tạo tự động.
-
----
-
-## 1b. Format code
-
-```bash
-cd HrmApi
-npm run format        # áp dụng style (dotnet format, bỏ qua Migrations)
-npm run format:check  # chỉ kiểm tra, không sửa
-```
-
-Hoặc gọi trực tiếp:
+Cần .NET SDK 10 và PostgreSQL 14 trở lên. Sửa chuỗi kết nối trong `HrmApi.WebApi/appsettings.json`, rồi chạy từ thư mục gốc của repo:
 
 ```bash
-dotnet format whitespace HrmApi.slnx --exclude **/Persistence/Migrations/**
-dotnet format style HrmApi.slnx --exclude **/Persistence/Migrations/**
+dotnet run --project HrmApi.WebApi --launch-profile http
 ```
 
----
+Swagger ở <http://localhost:5036/swagger>. Khi khởi động, API chờ PostgreSQL sẵn sàng (tối đa 30 lần thử), tạo cơ sở dữ liệu `HrmApiDb` nếu chưa có và chạy các migration còn thiếu.
 
-## 2. Hướng dẫn chạy lệnh tạo Migration bằng CLI
+Migration tạo sẵn tài khoản quản trị `admin` / `admin123@`. **Đổi mật khẩu ngay sau lần đăng nhập đầu.** Nhân viên đăng nhập bằng email công ty; mật khẩu ban đầu lấy từ `AuthSettings:DefaultEmployeePassword` và phải đổi ở lần đầu.
 
-Nếu bạn thay đổi cấu trúc Entities trong project `HrmApi.Domain` và muốn tạo một file Migration mới, hãy làm theo các bước sau:
+> `coreplatform-api` cũng dùng cổng 5036. Muốn chạy cả hai thì đổi cổng một bên, ví dụ thêm `-- --urls http://localhost:5136` vào lệnh trên, rồi sửa địa chỉ API ở ứng dụng tương ứng.
 
-### Bước 2.1: Cài đặt công cụ Entity Framework Core CLI (Nếu chưa cài)
+## Cấu hình
 
-Mở terminal ở máy của bạn và chạy lệnh cài đặt global:
+Đặt trong `appsettings.json`, biến môi trường, hoặc tệp `HrmApi.WebApi/.env` (dùng `__` thay cho `:`).
 
-```bash
-dotnet tool install --global dotnet-ef
+| Khóa                                                                                  | Ý nghĩa                                                      |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `ConnectionStrings__DefaultConnection`                                                | Kết nối PostgreSQL, cơ sở dữ liệu phải là UTF-8              |
+| `JwtSettings__Secret`                                                                 | Khóa ký token                                                |
+| `JwtSettings__ExpiryInMinutes`                                                        | Thời hạn token truy cập, mặc định 720 phút                   |
+| `AuthSettings__DefaultEmployeePassword`                                               | Mật khẩu ban đầu của nhân viên                               |
+| `SmtpSettings__Host`, `__Port`, `__Username`, `__Password`                            | Gửi email. Để trống `Host` thì chỉ ghi nội dung email ra log |
+| `UploadSettings__Cloudinary__*`, `UploadSettings__S3__*`, `UploadSettings__Catbox__*` | Nơi lưu tệp tải lên                                          |
+| `PeriodicJobs__IntervalHours`                                                         | Chu kỳ tác vụ nền, mặc định 1 giờ                            |
+| `PeriodicJobs__ContractExpiryWithinDays`                                              | Báo trước hợp đồng sắp hết hạn, mặc định 30 ngày             |
+
+Trong `.env.example`, các biến `SEED_ADMIN_*` không được code đọc. Các biến `SMTP_*`, `CLOUDINARY_*`, `AWS_S3_*` chỉ có tác dụng khi khóa tương ứng không có trong `appsettings.json`, nên hãy dùng tên ở bảng trên.
+
+Trước khi chạy thật: đổi khóa JWT và các mật khẩu mặc định, sửa danh sách CORS trong `Program.cs` (đang chỉ cho phép `localhost`), tắt Swagger (đang luôn bật). Hướng dẫn đầy đủ: [production.md](https://github.com/HoangHoan04/hrm-admin/blob/main/docs/production.md).
+
+## Cách hoạt động cần biết
+
+- **Giờ làm của một ngày** lấy theo thứ tự: lịch làm việc của ngày đó, lịch cố định theo tuần, rồi giờ của chức vụ.
+- **Tính lương** dùng bảng tổng hợp công của tháng. Lương cơ bản lấy từ lịch sử lương, không có thì lấy từ hợp đồng. Nhân viên chưa có lương cơ bản hoặc đã có phiếu lương chốt sẽ bị bỏ qua kèm lý do.
+- **Tác vụ nền** đánh dấu hợp đồng sắp hết hạn, áp dụng điều chuyển đến ngày, dọn dữ liệu theo chính sách lưu trữ và chạy báo cáo theo lịch.
+- **Đăng nhập** sai 5 lần khóa 15 phút; có xác thực hai bước (TOTP), quên mật khẩu qua OTP email, xem và thu hồi phiên; token làm mới sống 7 ngày.
+
+## Cấu trúc
+
+```
+HrmApi.Domain/          # Entity và enum theo nghiệp vụ
+HrmApi.Application/     # Features (lệnh và truy vấn MediatR), DTO, phân quyền, tính công và lương
+HrmApi.Infrastructure/  # EF Core, migration, email, tải tệp, thông báo
+HrmApi.WebApi/          # Controller, SignalR hub, tác vụ nền, giới hạn IP
 ```
 
-_Lưu ý: Nếu đã cài đặt trước đó, bạn có thể cập nhật qua lệnh:_
+## Migration
 
-```bash
-dotnet tool update --global dotnet-ef
-```
-
-### Bước 2.2: Tạo Migration mới (Generate Migration)
-
-Di chuyển terminal về thư mục gốc chứa file solution `HrmApi.slnx` hoặc `HrmApi/` (thư mục `f:\Projects\hrm\HrmApi`) và thực hiện chạy lệnh:
+Cài công cụ một lần bằng `dotnet tool install --global dotnet-ef`, rồi chạy từ thư mục gốc:
 
 ```bash
 dotnet ef migrations add <TenMigration> --project HrmApi.Infrastructure --startup-project HrmApi.WebApi --output-dir Persistence/Migrations
-```
-
-_Ví dụ tạo migration khởi tạo:_
-
-```bash
-dotnet ef migrations add InitialCreate --project HrmApi.Infrastructure --startup-project HrmApi.WebApi --output-dir Persistence/Migrations
-```
-
----
-
-## 3. Hướng dẫn cập nhật Database thủ công bằng CLI
-
-Chạy từ thư mục `HrmApi/`:
-
-```bash
 dotnet ef database update --project HrmApi.Infrastructure --startup-project HrmApi.WebApi
 ```
 
-Lệnh này sẽ:
+Lệnh `database update` cũng tự tạo cơ sở dữ liệu nếu chưa có.
 
-1. **Tự tạo database** (UTF-8) nếu chưa tồn tại
-2. **Áp dụng migration** còn thiếu
+## Xử lý lỗi thường gặp
 
-Bạn sẽ thấy log dạng:
+- **Cơ sở dữ liệu không phải UTF-8**: API dừng và báo lỗi. Sao lưu dữ liệu nếu cần, xóa cơ sở dữ liệu cũ rồi chạy lại để tạo bản UTF-8.
+- **`connection was forcibly closed` hoặc `recovery mode`**: PostgreSQL chưa sẵn sàng. Khởi động lại dịch vụ PostgreSQL rồi chạy lại API.
 
-```text
-Checking PostgreSQL database before EF migrations...
-Database HrmApiDb does not exist. Creating with UTF8 encoding...
-Database HrmApiDb is ready with UTF8 encoding.
-Applying migration '...'
-Done.
-```
-
----
-
-## 4. Cấu hình Connection String
-
-Hãy đảm bảo cấu hình kết nối PostgreSQL chính xác tại file [appsettings.json](file:///f:/Projects/hrm/HrmApi/HrmApi.WebApi/appsettings.json):
-
-```json
-"ConnectionStrings": {
-  "DefaultConnection": "Host=localhost;Port=5432;Database=HrmApiDb;Username=postgres;Password=postgres;Encoding=UTF8;Client Encoding=UTF8"
-}
-```
-
-> **Lưu ý:** Database mới luôn được tạo với **UTF-8** để hỗ trợ tiếng Việt. Nếu database cũ dùng encoding khác (ví dụ WIN1252), hãy drop và chạy lại migration:
-
-```sql
-DROP DATABASE IF EXISTS "HrmApiDb" WITH (FORCE);
-```
-
----
-
-## 5. Xử lý lỗi kết nối PostgreSQL
-
-### Lỗi: `connection was forcibly closed` / `database system is in recovery mode`
-
-PostgreSQL đang **recovery mode** hoặc chưa sẵn sàng nhận kết nối.
-
-**Cách xử lý:**
-
-1. Mở **Services** (`services.msc`)
-2. Tìm service **PostgreSQL**
-3. **Restart** service (cần quyền Administrator)
-4. Chạy lại API hoặc migration
-
-Kiểm tra nhanh:
+## Định dạng mã nguồn
 
 ```bash
-psql -h localhost -U postgres -d HrmApiDb -c "SELECT 1;"
+npm run format        # sửa
+npm run format:check  # chỉ kiểm tra
 ```
 
-### Cơ chế retry trong code
+Repo chưa có bộ kiểm thử tự động.
 
-API đã được cấu hình:
+## Các phân hệ khác trong bộ ERP
 
-- **Chờ PostgreSQL sẵn sàng** khi khởi động (retry tối đa 30 lần)
-- **EnableRetryOnFailure** cho EF Core (retry query khi lỗi tạm thời)
-- **Connection pool** với `Keepalive`, `Timeout` ổn định hơn
+- Core Platform: [coreplatform-api](https://github.com/HoangHoan04/coreplatform-api), [coreplatform-admin](https://github.com/HoangHoan04/coreplatform-admin)
+- CRM: [crm-api](https://github.com/HoangHoan04/crm-api), [crm-admin](https://github.com/HoangHoan04/crm-admin), [crm-mobile](https://github.com/HoangHoan04/crm-mobile)
+- WMS: [wms-api](https://github.com/HoangHoan04/wms-api), [wms-admin](https://github.com/HoangHoan04/wms-admin)
