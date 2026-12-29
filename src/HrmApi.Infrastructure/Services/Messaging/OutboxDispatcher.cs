@@ -132,6 +132,7 @@ public sealed class OutboxDispatcher(
             body = message.Body,
             sound = "default",
             channelId = "default",
+            data = new { type = message.EventType },
         }, ct);
         var body = await SmsSender.ReadAsync(response, "Expo", ct);
         if (!body.TryGetProperty("data", out var ticket) || SmsSender.Text(ticket, "status") == "ok")
