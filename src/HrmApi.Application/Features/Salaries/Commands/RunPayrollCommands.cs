@@ -5,6 +5,7 @@ using HrmApi.Application.Mappings;
 using HrmApi.Domain.Entities.Contract;
 using HrmApi.Domain.Entities.Employee;
 using HrmApi.Domain.Entities.Payroll;
+using HrmApi.Domain.Entities.Settings;
 using HrmApi.Domain.Entities.Timekeeping;
 using HrmApi.Domain.Enums;
 using MediatR;
@@ -467,6 +468,15 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     && (x.Status == SlipStatus.Approved || x.Status == SlipStatus.Applied))
                 .ToListAsync(ct);
 
+            LegalRateConfigEntity? legal = await _context.LegalRateConfigEntities.AsNoTracking()
+                .FirstOrDefaultAsync(x => !x.IsDeleted && x.Year == request.Year, ct);
+            decimal personalDeduction = legal?.PersonalDeduction > 0
+                ? legal.PersonalDeduction
+                : VietnamPitCalculator.DefaultPersonalDeduction(request.Year);
+            decimal dependentDeduction = legal?.DependentDeduction > 0
+                ? legal.DependentDeduction
+                : VietnamPitCalculator.DefaultDependentDeduction(request.Year);
+
             SalaryConfigEntity? defaultConfig = null;
             if (request.SalaryConfigId.HasValue)
             {
@@ -631,13 +641,14 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     }
                 }
 
-                decimal insuranceBase = basicFull;
+                decimal insuranceBase = Math.Min(basicFull, VietnamInsuranceCap.SocialAndHealth(request.Year, request.Month));
+                decimal unemploymentBase = Math.Min(basicFull, VietnamInsuranceCap.Unemployment(request.Year, request.Month));
                 decimal bhTotal = 0;
                 if (config != null && insuranceBase > 0)
                 {
-                    void AddBh(string code, string name, decimal rate, int ord)
+                    void AddBh(string code, string name, decimal salaryBase, decimal rate, int ord)
                     {
-                        decimal amt = Math.Round(insuranceBase * rate / 100m, 0, MidpointRounding.AwayFromZero);
+                        decimal amt = Math.Round(salaryBase * rate / 100m, 0, MidpointRounding.AwayFromZero);
                         if (amt <= 0)
                         {
                             return;
@@ -646,9 +657,9 @@ namespace HrmApi.Application.Features.Salaries.Commands
                         lines.Add(PayrollLineFactory.Deduction(code, name, amt, ord));
                         bhTotal += amt;
                     }
-                    AddBh(SalaryItemCode.Bhxh, "BHXH", config.BhxhEmployeeRate, 100);
-                    AddBh(SalaryItemCode.Bhyt, "BHYT", config.BhytEmployeeRate, 101);
-                    AddBh(SalaryItemCode.Bhtn, "BHTN", config.BhtnEmployeeRate, 102);
+                    AddBh(SalaryItemCode.Bhxh, "BHXH", insuranceBase, config.BhxhEmployeeRate, 100);
+                    AddBh(SalaryItemCode.Bhyt, "BHYT", insuranceBase, config.BhytEmployeeRate, 101);
+                    AddBh(SalaryItemCode.Bhtn, "BHTN", unemploymentBase, config.BhtnEmployeeRate, 102);
                 }
 
                 foreach (AdvanceEntity? adv in advances.Where(x => x.EmployeeId == emp.Id))
@@ -671,8 +682,12 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 if (request.ComputePit)
                 {
                     _ = dependentCounts.TryGetValue(emp.Id, out int deps);
-                    decimal taxable = VietnamPitCalculator.ComputeTaxableIncome(gross, bhTotal, deps);
-                    pit = VietnamPitCalculator.ComputeMonthlyTax(taxable);
+                    decimal exempt = VietnamPitCalculator.IsOvertimeExempt(request.Year)
+                        ? lines.Where(x => x.ItemCode == SalaryItemCode.Overtime).Sum(x => x.Amount)
+                        : 0;
+                    decimal taxable = VietnamPitCalculator.ComputeTaxableIncome(
+                        gross - exempt, bhTotal, deps, personalDeduction, dependentDeduction);
+                    pit = VietnamPitCalculator.ComputeMonthlyTax(taxable, request.Year);
                     if (pit > 0)
                     {
                         lines.Add(PayrollLineFactory.Deduction(SalaryItemCode.Pit, "Thuế TNCN", pit, 130,

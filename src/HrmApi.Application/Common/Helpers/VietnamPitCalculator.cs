@@ -3,12 +3,15 @@ using HrmApi.Domain.Enums;
 namespace HrmApi.Application.Common.Helpers
 {
 
+    /// <summary>
+    /// Thuế TNCN từ tiền lương theo kỳ tính thuế.
+    /// Từ 2026: Luật 109/2025/QH15 (5 bậc) và Nghị quyết 110/2025/UBTVQH15 (giảm trừ gia cảnh). Trước đó: biểu 7 bậc.
+    /// </summary>
     public static class VietnamPitCalculator
     {
-        public const decimal PersonalDeduction = 11_000_000m;
-        public const decimal DependentDeduction = 4_400_000m;
+        private const int NewLawYear = 2026;
 
-        private static readonly (decimal Ceiling, decimal Rate)[] Brackets =
+        private static readonly (decimal Ceiling, decimal Rate)[] BracketsBefore2026 =
         [
             (5_000_000m, 0.05m),
             (10_000_000m, 0.10m),
@@ -19,45 +22,89 @@ namespace HrmApi.Application.Common.Helpers
             (decimal.MaxValue, 0.35m),
         ];
 
-        public static decimal ComputeMonthlyTax(decimal taxableIncome)
+        private static readonly (decimal Ceiling, decimal Rate)[] BracketsFrom2026 =
+        [
+            (10_000_000m, 0.05m),
+            (30_000_000m, 0.10m),
+            (60_000_000m, 0.20m),
+            (100_000_000m, 0.30m),
+            (decimal.MaxValue, 0.35m),
+        ];
+
+        public static decimal DefaultPersonalDeduction(int year)
         {
-            if (taxableIncome <= 0)
-            {
-                return 0;
-            }
+            return year >= NewLawYear ? 15_500_000m : 11_000_000m;
+        }
 
+        public static decimal DefaultDependentDeduction(int year)
+        {
+            return year >= NewLawYear ? 6_200_000m : 4_400_000m;
+        }
+
+        /// <summary>Từ 2026 toàn bộ tiền làm thêm giờ được miễn thuế.</summary>
+        public static bool IsOvertimeExempt(int year)
+        {
+            return year >= NewLawYear;
+        }
+
+        public static decimal ComputeMonthlyTax(decimal taxableIncome, int year)
+        {
             decimal tax = 0;
-            decimal prev = 0;
-            foreach ((decimal ceiling, decimal rate) in Brackets)
+            decimal floor = 0;
+            foreach ((decimal ceiling, decimal rate) in year >= NewLawYear ? BracketsFrom2026 : BracketsBefore2026)
             {
-                if (taxableIncome <= prev)
+                if (taxableIncome <= floor)
                 {
                     break;
                 }
 
-                decimal slice = Math.Min(taxableIncome, ceiling) - prev;
-                if (slice > 0)
-                {
-                    tax += slice * rate;
-                }
-
-                prev = ceiling;
-                if (taxableIncome <= ceiling)
-                {
-                    break;
-                }
+                tax += (Math.Min(taxableIncome, ceiling) - floor) * rate;
+                floor = ceiling;
             }
 
             return Math.Round(tax, 0, MidpointRounding.AwayFromZero);
         }
 
         public static decimal ComputeTaxableIncome(
-            decimal grossIncome,
+            decimal assessableIncome,
             decimal insuranceEmployeeAmount,
-            int dependentCount)
+            int dependentCount,
+            decimal personalDeduction,
+            decimal dependentDeduction)
         {
-            decimal dependents = Math.Max(0, dependentCount) * DependentDeduction;
-            return Math.Max(0, grossIncome - insuranceEmployeeAmount - PersonalDeduction - dependents);
+            decimal dependents = Math.Max(0, dependentCount) * dependentDeduction;
+            return Math.Max(0, assessableIncome - insuranceEmployeeAmount - personalDeduction - dependents);
+        }
+    }
+
+    /// <summary>Mức lương tối đa làm căn cứ đóng bảo hiểm bắt buộc.</summary>
+    public static class VietnamInsuranceCap
+    {
+        /// <summary>BHXH, BHYT: 20 lần mức lương cơ sở của tháng.</summary>
+        public static decimal SocialAndHealth(int year, int month)
+        {
+            decimal baseSalary = ((year * 100) + month) switch
+            {
+                >= 202607 => 2_530_000m,
+                >= 202407 => 2_340_000m,
+                >= 202307 => 1_800_000m,
+                _ => 1_490_000m,
+            };
+            return baseSalary * 20;
+        }
+
+        /// <summary>
+        /// BHTN: 20 lần lương tối thiểu vùng. Hồ sơ chưa lưu vùng nên dùng vùng I, là mức trần cao nhất.
+        /// </summary>
+        public static decimal Unemployment(int year, int month)
+        {
+            decimal regionOne = ((year * 100) + month) switch
+            {
+                >= 202601 => 5_310_000m,
+                >= 202407 => 4_960_000m,
+                _ => 4_680_000m,
+            };
+            return regionOne * 20;
         }
     }
 
