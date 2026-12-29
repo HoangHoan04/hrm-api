@@ -39,7 +39,7 @@ API nằm dưới `/api/v1`, phần cho ứng dụng di động ở `/api/v1/mob
 
 ## Chạy trên máy
 
-Cần .NET SDK 10 và PostgreSQL 14 trở lên. Sửa chuỗi kết nối trong `HrmApi.WebApi/appsettings.json`, rồi chạy từ thư mục gốc của repo:
+Cần .NET SDK 10 và PostgreSQL 14 trở lên. Chép `HrmApi.WebApi/.env.example` thành `HrmApi.WebApi/.env`, điền chuỗi kết nối, khóa JWT và các mật khẩu, rồi chạy từ thư mục gốc của repo:
 
 ```bash
 dotnet run --project HrmApi.WebApi --launch-profile http
@@ -47,7 +47,7 @@ dotnet run --project HrmApi.WebApi --launch-profile http
 
 Swagger ở <http://localhost:5036/swagger>. Khi khởi động, API chờ PostgreSQL sẵn sàng (tối đa 30 lần thử), tạo cơ sở dữ liệu `HrmApiDb` nếu chưa có và chạy các migration còn thiếu.
 
-Migration tạo sẵn tài khoản quản trị `admin` / `admin123@`. **Đổi mật khẩu ngay sau lần đăng nhập đầu.** Nhân viên đăng nhập bằng email công ty; mật khẩu ban đầu lấy từ `AuthSettings:DefaultEmployeePassword` và phải đổi ở lần đầu.
+Cơ sở dữ liệu mới có sẵn tài khoản quản trị `admin`, mật khẩu lần đầu lấy từ `SEED_ADMIN_PASSWORD` và phải đổi khi đăng nhập. Nếu để trống, `admin` chưa đăng nhập được cho tới khi đặt biến này và khởi động lại. Nhân viên đăng nhập bằng email công ty; mật khẩu ban đầu lấy từ `AuthSettings:DefaultEmployeePassword` và phải đổi ở lần đầu.
 
 > `thoho-core-api` cũng dùng cổng 5036. Muốn chạy cả hai thì đổi cổng một bên, ví dụ thêm `-- --urls http://localhost:5136` vào lệnh trên, rồi sửa địa chỉ API ở ứng dụng tương ứng.
 
@@ -58,7 +58,7 @@ Migration tạo sẵn tài khoản quản trị `admin` / `admin123@`. **Đổi 
 | Khóa                                                                                  | Ý nghĩa                                                      |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `ConnectionStrings__DefaultConnection`                                                | Kết nối PostgreSQL, cơ sở dữ liệu phải là UTF-8              |
-| `JwtSettings__Secret`                                                                 | Khóa ký token                                                |
+| `JwtSettings__Secret`                                                                 | Khóa ký token, từ 32 byte, bắt buộc                          |
 | `JwtSettings__ExpiryInMinutes`                                                        | Thời hạn token truy cập, mặc định 720 phút                   |
 | `AuthSettings__DefaultEmployeePassword`                                               | Mật khẩu ban đầu của nhân viên                               |
 | `SmtpSettings__Host`, `__Port`, `__Username`, `__Password`                            | Gửi email. Để trống `Host` thì chỉ ghi nội dung email ra log |
@@ -66,9 +66,9 @@ Migration tạo sẵn tài khoản quản trị `admin` / `admin123@`. **Đổi 
 | `PeriodicJobs__IntervalHours`                                                         | Chu kỳ tác vụ nền, mặc định 1 giờ                            |
 | `PeriodicJobs__ContractExpiryWithinDays`                                              | Báo trước hợp đồng sắp hết hạn, mặc định 30 ngày             |
 
-Trong `.env.example`, các biến `SEED_ADMIN_*` không được code đọc. Các biến `SMTP_*`, `CLOUDINARY_*`, `AWS_S3_*` chỉ có tác dụng khi khóa tương ứng không có trong `appsettings.json`, nên hãy dùng tên ở bảng trên.
+Trong `.env.example`, các biến `SMTP_*`, `CLOUDINARY_*`, `AWS_S3_*` chỉ có tác dụng khi khóa tương ứng không có trong `appsettings.json`, nên hãy dùng tên ở bảng trên.
 
-Trước khi chạy thật: đổi khóa JWT và các mật khẩu mặc định, sửa danh sách CORS trong `Program.cs` (đang chỉ cho phép `localhost`), tắt Swagger (đang luôn bật). Hướng dẫn đầy đủ: [production.md](https://github.com/HoangHoan04/hrm-admin/blob/main/docs/production.md).
+Không commit `.env` và không ghi mật khẩu hay khóa vào `appsettings.json`. Trước khi chạy thật: dùng khóa JWT và mật khẩu riêng cho máy chủ, sửa danh sách CORS trong `Program.cs` (đang chỉ cho phép `localhost`), tắt Swagger (đang luôn bật). Hướng dẫn đầy đủ: [production.md](https://github.com/HoangHoan04/hrm-admin/blob/main/docs/production.md).
 
 ## Cách hoạt động cần biết
 

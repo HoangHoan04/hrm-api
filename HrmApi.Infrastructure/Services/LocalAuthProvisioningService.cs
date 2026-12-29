@@ -15,8 +15,6 @@ namespace HrmApi.Infrastructure.Services;
 /// </summary>
 public class LocalAuthProvisioningService : IAuthProvisioningService
 {
-    public const string FallbackDefaultPassword = "Hrm@123456";
-
     private readonly IApplicationDbContext _context;
     private readonly IPasswordHasher<UserEntity> _passwordHasher;
     private readonly IConfiguration _configuration;
@@ -97,7 +95,7 @@ public class LocalAuthProvisioningService : IAuthProvisioningService
             string? defaultPassword = _configuration["AuthSettings:DefaultEmployeePassword"];
             if (string.IsNullOrWhiteSpace(defaultPassword))
             {
-                defaultPassword = FallbackDefaultPassword;
+                throw new InvalidOperationException("Chưa cấu hình AuthSettings:DefaultEmployeePassword.");
             }
 
             UserEntity user = new()

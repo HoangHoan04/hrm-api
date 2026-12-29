@@ -9,9 +9,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
     public partial class AddAuthAndActionLog : Migration
     {
         private const string AdminUserId = "00000000-0000-0000-0000-000000000001";
-        // ASP.NET Identity PasswordHasher hash for password: admin123@
+        // không có mật khẩu dùng được; AdminPasswordBootstrap đặt từ SEED_ADMIN_PASSWORD
         private const string AdminPasswordHash =
-            "AQAAAAIAAYagAAAAEITvLBC8mNjBkxCTF0525NRdxwsUM1pg8QOhHBF2lVmytM+LI3CDdbdW1OUcj77jhw==";
+            "AA==";
 
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -57,7 +57,7 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                 });
 
             // Default admin for fresh databases after migration.
-            // Username: admin | Password: admin123@
+            // Username: admin
             migrationBuilder.Sql($"""
                 INSERT INTO "UserEntities" (
                     "Id",

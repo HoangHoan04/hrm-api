@@ -4,6 +4,7 @@ using HrmApi.Infrastructure;
 using HrmApi.Infrastructure.Persistence;
 using HrmApi.WebApi.Authorization;
 using HrmApi.WebApi.Background;
+using HrmApi.WebApi.Configuration;
 using HrmApi.WebApi.Middleware;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,6 +27,8 @@ if (File.Exists(envPath))
 }
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+RequiredSecrets.EnsureConfigured(builder.Configuration);
 
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
@@ -90,6 +93,7 @@ using (IServiceScope scope = app.Services.CreateScope())
 
         ApplicationDbContext context = services.GetRequiredService<ApplicationDbContext>();
         await context.Database.MigrateAsync();
+        await AdminPasswordBootstrap.ApplyAsync(context, app.Configuration, logger);
     }
     catch (Exception ex)
     {
