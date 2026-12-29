@@ -41,7 +41,8 @@ namespace HrmApi.Infrastructure
             services.AddScoped<IAuthProvisioningService, LocalAuthProvisioningService>();
 
             // JWT do chính HrmApi phát hành (AuthController) — ký HMAC bằng JwtSettings:Secret.
-            var jwtSecret = configuration["JwtSettings:Secret"] ?? JwtDefaults.Secret;
+            var jwtSecret = configuration["JwtSettings:Secret"]
+                ?? throw new InvalidOperationException("Chưa cấu hình JwtSettings:Secret (xem README).");
             var symmetricKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret));
 
             var issuer = configuration["JwtSettings:Issuer"] ?? JwtDefaults.Issuer;
@@ -87,11 +88,10 @@ namespace HrmApi.Infrastructure
     }
 
     /// <summary>
-    /// Giá trị mặc định cho JWT khi appsettings không cấu hình (dùng chung cho phát hành và xác thực token).
+    /// Issuer/Audience mặc định cho JWT khi appsettings không cấu hình. Khóa ký không có giá trị mặc định.
     /// </summary>
     public static class JwtDefaults
     {
-        public const string Secret = "SuperSecretKeyForHrmSystem2026!AwesomeDesignPleaseChangeMeInProduction";
         public const string Issuer = "HrmApi";
         public const string Audience = "HrmAdmin";
     }

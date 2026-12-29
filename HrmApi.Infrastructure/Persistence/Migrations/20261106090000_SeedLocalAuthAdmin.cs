@@ -9,7 +9,7 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
     /// <summary>
     /// Đăng nhập trực tiếp tại HRM (bỏ cổng Auth tập trung):
     /// - Đảm bảo có role hệ thống ADMIN, EMPLOYEE
-    /// - Đảm bảo tài khoản admin / admin123@ tồn tại, đang hoạt động, không bị khóa và được gán role ADMIN
+    /// - Đảm bảo tài khoản admin tồn tại, đang hoạt động, không bị khóa và được gán role ADMIN
     /// Idempotent — chạy lại không tạo trùng.
     /// </summary>
     [DbContext(typeof(ApplicationDbContext))]
@@ -19,9 +19,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
         private const string SystemActor = "00000000-0000-0000-0000-000000000000";
         private const string AdminUserId = "00000000-0000-0000-0000-000000000001";
 
-        // ASP.NET Identity PasswordHasher (V3) hash cho mật khẩu: admin123@
+        // Không có mật khẩu dùng được; AdminPasswordBootstrap đặt từ Seed:Admin:Password
         private const string AdminPasswordHash =
-            "AQAAAAIAAYagAAAAEITvLBC8mNjBkxCTF0525NRdxwsUM1pg8QOhHBF2lVmytM+LI3CDdbdW1OUcj77jhw==";
+            "AA==";
 
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

@@ -10,7 +10,7 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
     {
         private const string AdminUserId = "00000000-0000-0000-0000-000000000001";
         private const string AdminPasswordHash =
-            "AQAAAAIAAYagAAAAEITvLBC8mNjBkxCTF0525NRdxwsUM1pg8QOhHBF2lVmytM+LI3CDdbdW1OUcj77jhw==";
+            "AA==";
 
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -160,7 +160,7 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                 principalColumn: "Id",
                 onDelete: ReferentialAction.Cascade);
 
-            // Default admin user: admin / admin123@
+            // Default admin user: admin, không có mật khẩu dùng được; AdminPasswordBootstrap đặt từ Seed:Admin:Password
             migrationBuilder.Sql($"""
                 INSERT INTO "UserEntities" (
                     "Id",

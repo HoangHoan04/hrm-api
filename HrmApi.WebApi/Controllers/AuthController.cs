@@ -830,7 +830,8 @@ namespace HrmApi.WebApi.Controllers
 
         private (string token, int expiresInMinutes) GenerateJwtToken(UserEntity user, List<string> roles, List<string> permissions)
         {
-            var secret = _configuration["JwtSettings:Secret"] ?? HrmApi.Infrastructure.JwtDefaults.Secret;
+            var secret = _configuration["JwtSettings:Secret"]
+                ?? throw new InvalidOperationException("Chưa cấu hình JwtSettings:Secret.");
             var issuer = _configuration["JwtSettings:Issuer"] ?? HrmApi.Infrastructure.JwtDefaults.Issuer;
             var audience = _configuration["JwtSettings:Audience"] ?? HrmApi.Infrastructure.JwtDefaults.Audience;
             var expiryMinutes = int.TryParse(_configuration["JwtSettings:ExpiryInMinutes"], out var exp) ? exp : 720;
