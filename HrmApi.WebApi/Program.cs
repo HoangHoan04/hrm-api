@@ -103,7 +103,7 @@ if (app.Environment.IsDevelopment() || true)
     _ = app.UseSwagger();
     _ = app.UseSwaggerUI(options =>
     {
-        options.SwaggerEndpoint("/swagger/v1/swagger.json", "HRM API v1");
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "THOHO HRM API v1");
         options.RoutePrefix = "swagger";
     });
 }
