@@ -1,11 +1,16 @@
-# HRM API (SmartHRM)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+  <img src=".github/assets/logo.svg" alt="THOHO HRM" height="72">
+</picture>
 
-Máy chủ của **SmartHRM**, phân hệ nhân sự trong bộ ERP. API phục vụ cả trang quản trị cho phòng nhân sự và ứng dụng di động cho nhân viên, bao trùm từ tuyển dụng, hồ sơ, chấm công, nghỉ phép, tính lương đến đào tạo và đánh giá.
+# THOHO HRM API
+
+Máy chủ của **THOHO HRM**, phân hệ nhân sự trong bộ THOHO ERP. API phục vụ cả trang quản trị cho phòng nhân sự và ứng dụng di động cho nhân viên, bao trùm từ tuyển dụng, hồ sơ, chấm công, nghỉ phép, tính lương đến đào tạo và đánh giá.
 
 Viết bằng .NET 10 theo Clean Architecture, MediatR, EF Core và PostgreSQL.
 
-- Trang quản trị: [hrm-admin](https://github.com/HoangHoan04/hrm-admin)
-- Ứng dụng nhân viên: [hrm-mobile](https://github.com/HoangHoan04/hrm-mobile)
+- Trang quản trị: [thoho-hrm-admin](https://github.com/HoangHoan04/hrm-admin)
+- Ứng dụng nhân viên: [thoho-hrm-mobile](https://github.com/HoangHoan04/hrm-mobile)
 
 ## Tính năng
 
@@ -44,7 +49,7 @@ Swagger ở <http://localhost:5036/swagger>. Khi khởi động, API chờ Postg
 
 Migration tạo sẵn tài khoản quản trị `admin` / `admin123@`. **Đổi mật khẩu ngay sau lần đăng nhập đầu.** Nhân viên đăng nhập bằng email công ty; mật khẩu ban đầu lấy từ `AuthSettings:DefaultEmployeePassword` và phải đổi ở lần đầu.
 
-> `coreplatform-api` cũng dùng cổng 5036. Muốn chạy cả hai thì đổi cổng một bên, ví dụ thêm `-- --urls http://localhost:5136` vào lệnh trên, rồi sửa địa chỉ API ở ứng dụng tương ứng.
+> `thoho-core-api` cũng dùng cổng 5036. Muốn chạy cả hai thì đổi cổng một bên, ví dụ thêm `-- --urls http://localhost:5136` vào lệnh trên, rồi sửa địa chỉ API ở ứng dụng tương ứng.
 
 ## Cấu hình
 
@@ -106,8 +111,8 @@ npm run format:check  # chỉ kiểm tra
 
 Repo chưa có bộ kiểm thử tự động.
 
-## Các phân hệ khác trong bộ ERP
+## Các phân hệ khác trong bộ THOHO ERP
 
-- Core Platform: [coreplatform-api](https://github.com/HoangHoan04/coreplatform-api), [coreplatform-admin](https://github.com/HoangHoan04/coreplatform-admin)
-- CRM: [crm-api](https://github.com/HoangHoan04/crm-api), [crm-admin](https://github.com/HoangHoan04/crm-admin), [crm-mobile](https://github.com/HoangHoan04/crm-mobile)
-- WMS: [wms-api](https://github.com/HoangHoan04/wms-api), [wms-admin](https://github.com/HoangHoan04/wms-admin)
+- Core Platform: [thoho-core-api](https://github.com/HoangHoan04/coreplatform-api), [thoho-core-admin](https://github.com/HoangHoan04/coreplatform-admin)
+- CRM: [thoho-crm-api](https://github.com/HoangHoan04/crm-api), [thoho-crm-admin](https://github.com/HoangHoan04/crm-admin), [thoho-crm-mobile](https://github.com/HoangHoan04/crm-mobile)
+- WMS: [thoho-wms-api](https://github.com/HoangHoan04/wms-api), [thoho-wms-admin](https://github.com/HoangHoan04/wms-admin)

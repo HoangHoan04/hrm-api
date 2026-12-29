@@ -698,7 +698,7 @@ namespace HrmApi.WebApi.Controllers
             user.TwoFactorSecret = secret;
             await _context.SaveChangesAsync(HttpContext.RequestAborted);
 
-            var issuer = _configuration["AuthSettings:TotpIssuer"] ?? "HRM";
+            var issuer = _configuration["AuthSettings:TotpIssuer"] ?? "THOHO HRM";
             return Ok(new
             {
                 secret,
