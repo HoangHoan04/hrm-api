@@ -9,7 +9,7 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
     public partial class AddAuthAndActionLog : Migration
     {
         private const string AdminUserId = "00000000-0000-0000-0000-000000000001";
-        // không có mật khẩu dùng được; AdminPasswordBootstrap đặt từ SEED_ADMIN_PASSWORD
+        // không có mật khẩu dùng được; AdminPasswordBootstrap đặt từ Seed:Admin:Password
         private const string AdminPasswordHash =
             "AA==";
 

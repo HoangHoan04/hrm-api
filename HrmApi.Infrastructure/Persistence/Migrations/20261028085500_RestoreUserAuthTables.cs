@@ -160,7 +160,7 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                 principalColumn: "Id",
                 onDelete: ReferentialAction.Cascade);
 
-            // Default admin user: admin, không có mật khẩu dùng được; AdminPasswordBootstrap đặt từ SEED_ADMIN_PASSWORD
+            // Default admin user: admin, không có mật khẩu dùng được; AdminPasswordBootstrap đặt từ Seed:Admin:Password
             migrationBuilder.Sql($"""
                 INSERT INTO "UserEntities" (
                     "Id",

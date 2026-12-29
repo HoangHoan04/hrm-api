@@ -39,7 +39,16 @@ API nằm dưới `/api/v1`, phần cho ứng dụng di động ở `/api/v1/mob
 
 ## Chạy trên máy
 
-Cần .NET SDK 10 và PostgreSQL 14 trở lên. Chép `HrmApi.WebApi/.env.example` thành `HrmApi.WebApi/.env`, điền chuỗi kết nối, khóa JWT và các mật khẩu, rồi chạy từ thư mục gốc của repo:
+Cần .NET SDK 10 và PostgreSQL 14 trở lên. Lưu bí mật bằng User Secrets của .NET (nằm ngoài thư mục mã nguồn), chạy từ thư mục gốc của repo:
+
+```bash
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=HrmApiDb;Username=postgres;Password=<mật khẩu>;Encoding=UTF8" --project HrmApi.WebApi
+dotnet user-secrets set "JwtSettings:Secret" "<chuỗi ngẫu nhiên từ 32 byte>" --project HrmApi.WebApi
+dotnet user-secrets set "AuthSettings:DefaultEmployeePassword" "<mật khẩu ban đầu của nhân viên>" --project HrmApi.WebApi
+dotnet user-secrets set "Seed:Admin:Password" "<mật khẩu lần đầu của admin>" --project HrmApi.WebApi
+```
+
+Rồi khởi động:
 
 ```bash
 dotnet run --project HrmApi.WebApi --launch-profile http
@@ -47,13 +56,13 @@ dotnet run --project HrmApi.WebApi --launch-profile http
 
 Swagger ở <http://localhost:5036/swagger>. Khi khởi động, API chờ PostgreSQL sẵn sàng (tối đa 30 lần thử), tạo cơ sở dữ liệu `HrmApiDb` nếu chưa có và chạy các migration còn thiếu.
 
-Cơ sở dữ liệu mới có sẵn tài khoản quản trị `admin`, mật khẩu lần đầu lấy từ `SEED_ADMIN_PASSWORD` và phải đổi khi đăng nhập. Nếu để trống, `admin` chưa đăng nhập được cho tới khi đặt biến này và khởi động lại. Nhân viên đăng nhập bằng email công ty; mật khẩu ban đầu lấy từ `AuthSettings:DefaultEmployeePassword` và phải đổi ở lần đầu.
+Cơ sở dữ liệu mới có sẵn tài khoản quản trị `admin`, mật khẩu lần đầu lấy từ `Seed:Admin:Password` và phải đổi khi đăng nhập. Nếu để trống, `admin` chưa đăng nhập được cho tới khi đặt biến này và khởi động lại. Nhân viên đăng nhập bằng email công ty; mật khẩu ban đầu lấy từ `AuthSettings:DefaultEmployeePassword` và phải đổi ở lần đầu.
 
 > `thoho-core-api` cũng dùng cổng 5036. Muốn chạy cả hai thì đổi cổng một bên, ví dụ thêm `-- --urls http://localhost:5136` vào lệnh trên, rồi sửa địa chỉ API ở ứng dụng tương ứng.
 
 ## Cấu hình
 
-Đặt trong `appsettings.json`, biến môi trường, hoặc tệp `HrmApi.WebApi/.env` (dùng `__` thay cho `:`).
+Giá trị không bí mật đặt trong `appsettings.json`. Bí mật đặt bằng `dotnet user-secrets` trên máy dev (chỉ nạp khi `ASPNETCORE_ENVIRONMENT=Development`) và bằng biến môi trường trên máy chủ. Bảng dưới ghi tên biến môi trường; với User Secrets thì thay `__` bằng `:`.
 
 | Khóa                                                                                  | Ý nghĩa                                                      |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
@@ -66,9 +75,9 @@ Cơ sở dữ liệu mới có sẵn tài khoản quản trị `admin`, mật kh
 | `PeriodicJobs__IntervalHours`                                                         | Chu kỳ tác vụ nền, mặc định 1 giờ                            |
 | `PeriodicJobs__ContractExpiryWithinDays`                                              | Báo trước hợp đồng sắp hết hạn, mặc định 30 ngày             |
 
-Trong `.env.example`, các biến `SMTP_*`, `CLOUDINARY_*`, `AWS_S3_*` chỉ có tác dụng khi khóa tương ứng không có trong `appsettings.json`, nên hãy dùng tên ở bảng trên.
+Các biến `SMTP_*`, `CLOUDINARY_*`, `AWS_S3_*` chỉ có tác dụng khi khóa tương ứng không có trong `appsettings.json`, nên hãy dùng tên ở bảng trên.
 
-Không commit `.env` và không ghi mật khẩu hay khóa vào `appsettings.json`. Trước khi chạy thật: dùng khóa JWT và mật khẩu riêng cho máy chủ, sửa danh sách CORS trong `Program.cs` (đang chỉ cho phép `localhost`), tắt Swagger (đang luôn bật). Hướng dẫn đầy đủ: [production.md](https://github.com/HoangHoan04/hrm-admin/blob/main/docs/production.md).
+Không ghi mật khẩu hay khóa vào `appsettings.json`. Trước khi chạy thật: dùng khóa JWT và mật khẩu riêng cho máy chủ, sửa danh sách CORS trong `Program.cs` (đang chỉ cho phép `localhost`), tắt Swagger (đang luôn bật). Hướng dẫn đầy đủ: [production.md](https://github.com/HoangHoan04/hrm-admin/blob/main/docs/production.md).
 
 ## Cách hoạt động cần biết
 

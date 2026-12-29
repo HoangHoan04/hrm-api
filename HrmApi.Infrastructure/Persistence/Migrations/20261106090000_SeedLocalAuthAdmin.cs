@@ -19,7 +19,7 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
         private const string SystemActor = "00000000-0000-0000-0000-000000000000";
         private const string AdminUserId = "00000000-0000-0000-0000-000000000001";
 
-        // Không có mật khẩu dùng được; AdminPasswordBootstrap đặt từ SEED_ADMIN_PASSWORD
+        // Không có mật khẩu dùng được; AdminPasswordBootstrap đặt từ Seed:Admin:Password
         private const string AdminPasswordHash =
             "AA==";
 

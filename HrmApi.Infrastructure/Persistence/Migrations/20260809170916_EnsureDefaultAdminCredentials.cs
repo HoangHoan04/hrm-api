@@ -8,7 +8,7 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
     /// <remarks>
     /// Sync default admin credentials on existing databases.
     /// Fresh installs already get admin from AddAuthAndActionLog.
-    /// Username: admin | không có mật khẩu dùng được; AdminPasswordBootstrap đặt từ SEED_ADMIN_PASSWORD
+    /// Username: admin | không có mật khẩu dùng được; AdminPasswordBootstrap đặt từ Seed:Admin:Password
     /// </remarks>
     public partial class EnsureDefaultAdminCredentials : Migration
     {

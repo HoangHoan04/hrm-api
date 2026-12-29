@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace HrmApi.Infrastructure.Persistence;
 
 /// <summary>
-/// Migration tạo tài khoản admin với hash không khớp mật khẩu nào. Bước này đặt mật khẩu lần đầu từ SEED_ADMIN_PASSWORD.
+/// Migration tạo tài khoản admin với hash không khớp mật khẩu nào. Bước này đặt mật khẩu lần đầu từ Seed:Admin:Password.
 /// Không động tới tài khoản admin đã có mật khẩu.
 /// </summary>
 public static class AdminPasswordBootstrap
@@ -28,10 +28,10 @@ public static class AdminPasswordBootstrap
             return;
         }
 
-        string? password = configuration["SEED_ADMIN_PASSWORD"];
+        string? password = configuration["Seed:Admin:Password"];
         if (string.IsNullOrWhiteSpace(password))
         {
-            logger.LogWarning("Tài khoản admin chưa có mật khẩu nên chưa đăng nhập được. Đặt SEED_ADMIN_PASSWORD trong .env rồi khởi động lại.");
+            logger.LogWarning("Tài khoản admin chưa có mật khẩu nên chưa đăng nhập được. Cấu hình Seed:Admin:Password rồi khởi động lại.");
             return;
         }
 
@@ -39,6 +39,6 @@ public static class AdminPasswordBootstrap
         admin.MustChangePassword = true;
         admin.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync(cancellationToken);
-        logger.LogInformation("Đã đặt mật khẩu lần đầu cho tài khoản admin từ SEED_ADMIN_PASSWORD.");
+        logger.LogInformation("Đã đặt mật khẩu lần đầu cho tài khoản admin từ Seed:Admin:Password.");
     }
 }

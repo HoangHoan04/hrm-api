@@ -42,7 +42,7 @@ namespace HrmApi.Infrastructure
 
             // JWT do chính HrmApi phát hành (AuthController) — ký HMAC bằng JwtSettings:Secret.
             var jwtSecret = configuration["JwtSettings:Secret"]
-                ?? throw new InvalidOperationException("Chưa cấu hình JwtSettings:Secret (xem .env.example).");
+                ?? throw new InvalidOperationException("Chưa cấu hình JwtSettings:Secret (xem README).");
             var symmetricKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret));
 
             var issuer = configuration["JwtSettings:Issuer"] ?? JwtDefaults.Issuer;

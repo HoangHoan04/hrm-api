@@ -7,26 +7,11 @@ namespace HrmApi.Infrastructure.Persistence
         public static IConfiguration Build()
         {
             var webApiPath = ResolveWebApiPath();
-            var envPath = Path.Combine(webApiPath, ".env");
-
-            if (File.Exists(envPath))
-            {
-                foreach (var line in File.ReadAllLines(envPath))
-                {
-                    if (string.IsNullOrWhiteSpace(line) || line.StartsWith('#')) continue;
-
-                    var parts = line.Split('=', 2);
-                    if (parts.Length == 2)
-                    {
-                        Environment.SetEnvironmentVariable(parts[0].Trim(), parts[1].Trim());
-                    }
-                }
-            }
-
             return new ConfigurationBuilder()
                 .SetBasePath(webApiPath)
                 .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
                 .AddJsonFile("appsettings.Development.json", optional: true, reloadOnChange: false)
+                .AddUserSecrets(typeof(DesignTimeConfiguration).Assembly, optional: true)
                 .AddEnvironmentVariables()
                 .Build();
         }

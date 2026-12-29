@@ -8,24 +8,6 @@ using HrmApi.WebApi.Configuration;
 using HrmApi.WebApi.Middleware;
 using Microsoft.EntityFrameworkCore;
 
-string envPath = Path.Combine(Directory.GetCurrentDirectory(), ".env");
-if (File.Exists(envPath))
-{
-    foreach (string line in File.ReadAllLines(envPath))
-    {
-        if (string.IsNullOrWhiteSpace(line) || line.StartsWith("#"))
-        {
-            continue;
-        }
-
-        string[] parts = line.Split('=', 2);
-        if (parts.Length == 2)
-        {
-            Environment.SetEnvironmentVariable(parts[0].Trim(), parts[1].Trim());
-        }
-    }
-}
-
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 RequiredSecrets.EnsureConfigured(builder.Configuration);
