@@ -228,15 +228,18 @@ namespace HrmApi.Application.Features.Employees.Commands
         private readonly IApplicationDbContext _context;
         private readonly IActionLogService _actionLog;
         private readonly IAuthProvisioningService _authProvisioning;
+        private readonly IWebhookDeliveryService _webhooks;
 
         public ImportEmployeesExcelCommandHandler(
             IApplicationDbContext context,
             IActionLogService actionLog,
-            IAuthProvisioningService authProvisioning)
+            IAuthProvisioningService authProvisioning,
+            IWebhookDeliveryService webhooks)
         {
             _context = context;
             _actionLog = actionLog;
             _authProvisioning = authProvisioning;
+            _webhooks = webhooks;
         }
 
         public async Task<EmployeeImportResultDto> Handle(ImportEmployeesExcelCommand request, CancellationToken cancellationToken)
@@ -356,6 +359,7 @@ namespace HrmApi.Application.Features.Employees.Commands
                         }
                     }
 
+                    await _webhooks.PublishAsync(WebhookEventTypes.EmployeeCreated, EmployeeMapper.ToWebhookPayload(employee), cancellationToken);
                     result.SuccessCount++;
                 }
                 catch (Exception ex)

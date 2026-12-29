@@ -392,6 +392,8 @@ namespace HrmApi.Application.Common.Constants
         public const string UserResetPassword = "USER_RESET_PASSWORD";
 
         public const string SystemSettingView = "SYSTEM_SETTING_VIEW";
+        public const string IntegrationsView = "INTEGRATIONS_VIEW";
+        public const string IntegrationsManage = "INTEGRATIONS_MANAGE";
         public const string SystemSettingsView = "SYSTEM_SETTINGS_VIEW";
         public const string SystemSettingsManage = "SYSTEM_SETTINGS_MANAGE";
         public const string ActionLogView = "ACTION_LOG_VIEW";

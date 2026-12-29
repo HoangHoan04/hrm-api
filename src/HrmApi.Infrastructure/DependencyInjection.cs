@@ -3,6 +3,7 @@ using HrmApi.Application.Common.Interfaces;
 using HrmApi.Infrastructure.Persistence;
 using HrmApi.Infrastructure.Security;
 using HrmApi.Infrastructure.Services;
+using HrmApi.Infrastructure.Services.Messaging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -39,6 +40,15 @@ namespace HrmApi.Infrastructure
             services.AddScoped<INotificationService, NotificationService>();
             services.AddHttpClient(nameof(UploadFileService));
             services.AddScoped<IUploadFileService, UploadFileService>();
+
+            services.AddSingleton<ISecretProtector, AesSecretProtector>();
+            services.AddSingleton<ISsoIdentityProvider, SsoIdentityProvider>();
+            services.AddHttpClient<ISmsSender, SmsSender>(client => client.Timeout = TimeSpan.FromSeconds(20));
+            services.AddHttpClient<IZaloSender, ZaloSender>(client => client.Timeout = TimeSpan.FromSeconds(20));
+            services.AddHttpClient(OutboxDispatcher.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(20))
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+            services.AddScoped<IOutboxDispatcher, OutboxDispatcher>();
+            services.AddScoped<NotificationFanout>();
             // Tài khoản đăng nhập được tạo trực tiếp trong DB HRM (không còn gọi sang AuthApi/cổng SSO).
             services.AddScoped<IAuthProvisioningService, LocalAuthProvisioningService>();
 

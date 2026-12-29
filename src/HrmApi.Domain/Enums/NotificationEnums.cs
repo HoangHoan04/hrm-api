@@ -11,6 +11,9 @@ namespace HrmApi.Domain.Enums
         public const string Performance = "PERFORMANCE";
         public const string System = "SYSTEM";
         public const string Announcement = "ANNOUNCEMENT";
+
+        public static readonly IReadOnlyList<string> All =
+            [Leave, Overtime, Attendance, Payslip, Contract, Recruitment, Performance, System, Announcement];
     }
 
     public static class NotificationSeverity

@@ -22,13 +22,19 @@ namespace HrmApi.Application.Features.Contracts.Commands
     {
         private readonly IApplicationDbContext _context;
         private readonly ILogger<MarkExpiringContractsCommandHandler> _logger;
+        private readonly IWebhookDeliveryService _webhooks;
+        private readonly INotificationService _notifications;
 
         public MarkExpiringContractsCommandHandler(
             IApplicationDbContext context,
-            ILogger<MarkExpiringContractsCommandHandler> logger)
+            ILogger<MarkExpiringContractsCommandHandler> logger,
+            IWebhookDeliveryService webhooks,
+            INotificationService notifications)
         {
             _context = context;
             _logger = logger;
+            _webhooks = webhooks;
+            _notifications = notifications;
         }
 
         public async Task<MarkExpiringContractsResult> Handle(MarkExpiringContractsCommand request, CancellationToken cancellationToken)
@@ -50,6 +56,7 @@ namespace HrmApi.Application.Features.Contracts.Commands
                 .ToListAsync(cancellationToken);
 
             int marked = 0;
+            List<ContractEntity> newlyMarked = [];
             int renewals = 0;
 
             foreach (ContractEntity contract in contracts)
@@ -59,6 +66,7 @@ namespace HrmApi.Application.Features.Contracts.Commands
                     contract.Status = ContractStatus.ExpiringSoon;
                     contract.UpdatedAt = DateTime.UtcNow;
                     marked++;
+                    newlyMarked.Add(contract);
                 }
 
                 bool openReviewExists = await _context.ReviewRenewalEntities.AnyAsync(x =>
@@ -89,6 +97,25 @@ namespace HrmApi.Application.Features.Contracts.Commands
             if (marked > 0 || renewals > 0)
             {
                 _ = await _context.SaveChangesAsync(cancellationToken);
+            }
+
+            foreach (ContractEntity contract in newlyMarked)
+            {
+                await _webhooks.PublishAsync(
+                    WebhookEventTypes.ContractExpiring,
+                    new { contract.Id, contract.EmployeeId, contract.EndDate },
+                    cancellationToken);
+            }
+
+            if (marked > 0)
+            {
+                _ = await _notifications.NotifyAdminsAsync(
+                    title: "Hợp đồng sắp hết hạn",
+                    content: $"Có {marked} hợp đồng sẽ hết hạn trong {withinDays} ngày tới.",
+                    type: NotificationType.Contract,
+                    severity: NotificationSeverity.Warning,
+                    targetType: "CONTRACT",
+                    cancellationToken: cancellationToken);
             }
 
             _logger.LogInformation(

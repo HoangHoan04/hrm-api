@@ -6,6 +6,9 @@ namespace HrmApi.Application.DTOs.Timekeeping
     {
         public double Latitude { get; set; }
         public double Longitude { get; set; }
+
+        /// <summary>Lúc bấm chấm công khi máy mất mạng (UTC). Bỏ trống khi có mạng: lấy giờ máy chủ.</summary>
+        public DateTime? PunchedAt { get; set; }
     }
 
     public class MobileTodayDto

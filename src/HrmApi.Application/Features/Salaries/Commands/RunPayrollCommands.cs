@@ -1,5 +1,6 @@
 using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
+using HrmApi.Application.DTOs.Notification;
 using HrmApi.Application.DTOs.Salary;
 using HrmApi.Application.Mappings;
 using HrmApi.Domain.Entities.Contract;
@@ -247,17 +248,20 @@ namespace HrmApi.Application.Features.Salaries.Commands
         private readonly IActionLogService _actionLog;
         private readonly ICurrentUserService _currentUser;
         private readonly IWebhookDeliveryService _webhooks;
+        private readonly INotificationService _notifications;
 
         public FinalizePayrollPeriodCommandHandler(
             IApplicationDbContext context,
             IActionLogService actionLog,
             ICurrentUserService currentUser,
-            IWebhookDeliveryService webhooks)
+            IWebhookDeliveryService webhooks,
+            INotificationService notifications)
         {
             _context = context;
             _actionLog = actionLog;
             _currentUser = currentUser;
             _webhooks = webhooks;
+            _notifications = notifications;
         }
 
         public async Task<int> Handle(FinalizePayrollPeriodCommand request, CancellationToken cancellationToken)
@@ -368,6 +372,24 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     count = salaries.Count,
                     salaryIds = salaries.Select(x => x.Id).ToList(),
                 },
+                cancellationToken);
+
+            Dictionary<Guid, Guid?> userIds = await _context.EmployeeEntities.AsNoTracking()
+                .Where(x => empIds.Contains(x.Id) && !x.IsDeleted)
+                .ToDictionaryAsync(x => x.Id, x => x.UserId, cancellationToken);
+            _ = await _notifications.SendManyAsync(
+                salaries.Where(x => userIds.ContainsKey(x.EmployeeId)).Select(x => new CreateNotificationDto
+                {
+                    UserId = userIds[x.EmployeeId] ?? x.EmployeeId,
+                    EmployeeId = x.EmployeeId,
+                    Title = $"Phiếu lương tháng {request.Month:D2}/{request.Year}",
+                    Content = $"Phiếu lương tháng {request.Month:D2}/{request.Year} của bạn đã được duyệt. Mở ứng dụng để xem chi tiết.",
+                    Type = NotificationType.Payslip,
+                    Severity = NotificationSeverity.Info,
+                    TargetType = "SALARY",
+                    TargetId = x.Id,
+                    SenderId = _currentUser.UserId,
+                }),
                 cancellationToken);
 
             return salaries.Count;

@@ -1,13 +1,16 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using HrmApi.Application.Common.Interfaces;
 using HrmApi.Domain.Entities.Permission;
 using HrmApi.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
 
 namespace HrmApi.Tests;
 
@@ -16,6 +19,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string AdminPassword = "Admin@Test123";
     public const string UserPassword = "Nhanvien@456";
+    public FakeInternet Internet { get; } = new();
     private readonly string _database = $"hrm_test_{Guid.NewGuid():N}";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -27,6 +31,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("AuthSettings:DefaultEmployeePassword", "Nhanvien@123");
         builder.UseSetting("Seed:Admin:Password", AdminPassword);
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
+        builder.UseSetting("Outbox:Enabled", "false");
+        builder.UseSetting("Authentication:Google:Enabled", "true");
+        builder.UseSetting("Authentication:Google:ClientId", FakeInternet.ClientId);
+        builder.UseSetting("Authentication:Google:ClientSecret", "bi-mat");
+
+        // Mọi HttpClient của ứng dụng đều đi vào Internet giả, bài kiểm thử không gọi ra ngoài
+        builder.ConfigureTestServices(services => services.ConfigureAll<HttpClientFactoryOptions>(options =>
+            options.HttpMessageHandlerBuilderActions.Add(handler => handler.PrimaryHandler = Internet)));
     }
 
     public Task InitializeAsync()
@@ -45,6 +57,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await using var scope = Services.CreateAsyncScope();
         return await action(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    }
+
+    /// <summary>Gửi hết tin đến hạn trong hàng đợi.</summary>
+    public async Task DispatchAsync()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IOutboxDispatcher>().DispatchDueAsync();
     }
 
     /// <summary>Tạo một tài khoản nhân viên không gắn hồ sơ, trả về tên đăng nhập.</summary>

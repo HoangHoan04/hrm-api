@@ -23,6 +23,7 @@ namespace HrmApi.Application.Common.Interfaces
     {
         DbSet<NotificationEntity> NotificationEntities { get; }
         DbSet<DeviceTokenEntity> DeviceTokenEntities { get; }
+        DbSet<OutboxMessageEntity> OutboxMessageEntities { get; }
         DbSet<NotificationSettingEntity> NotificationSettingEntities { get; }
         DbSet<CompanyEntity> CompanyEntities { get; }
         DbSet<CompanyAnnouncementEntity> CompanyAnnouncementEntities { get; }

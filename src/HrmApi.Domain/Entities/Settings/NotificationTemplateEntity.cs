@@ -13,6 +13,9 @@ namespace HrmApi.Domain.Entities.Settings
         /// <summary>EMAIL | SMS</summary>
         public string Channel { get; set; } = NotificationChannel.Email;
 
+        /// <summary>Mã mẫu ZNS đã được Zalo duyệt, chỉ dùng cho kênh ZALO.</summary>
+        public string? ExternalTemplateId { get; set; }
+
         public string? Subject { get; set; }
         public string Body { get; set; } = string.Empty;
         public bool IsActive { get; set; } = true;

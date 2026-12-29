@@ -6,6 +6,7 @@ using HrmApi.WebApi.Authorization;
 using HrmApi.WebApi.Background;
 using HrmApi.WebApi.Configuration;
 using HrmApi.WebApi.Middleware;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -15,7 +16,10 @@ RequiredSecrets.EnsureConfigured(builder.Configuration);
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddPermissionAuthorization();
+builder.Services.AddAuthentication()
+    .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, null);
 builder.Services.AddHostedService<HrmPeriodicJobsService>();
+builder.Services.AddHostedService<OutboxWorker>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient();
@@ -65,6 +69,7 @@ using (IServiceScope scope = app.Services.CreateScope())
         ApplicationDbContext context = services.GetRequiredService<ApplicationDbContext>();
         await context.Database.MigrateAsync();
         await AdminPasswordBootstrap.ApplyAsync(context, app.Configuration, logger);
+        await RolePermissionBootstrap.ApplyAsync(context, logger);
     }
     catch (Exception ex)
     {

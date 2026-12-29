@@ -21,14 +21,7 @@ namespace HrmApi.Infrastructure.Services
 
         public async Task SendEmailAsync(string to, string subject, string body)
         {
-            var host = _configuration["SmtpSettings:Host"] ?? Environment.GetEnvironmentVariable("SMTP_HOST");
-            var portStr = _configuration["SmtpSettings:Port"] ?? Environment.GetEnvironmentVariable("SMTP_PORT");
-            var username = _configuration["SmtpSettings:Username"] ?? Environment.GetEnvironmentVariable("SMTP_USERNAME");
-            var password = _configuration["SmtpSettings:Password"] ?? Environment.GetEnvironmentVariable("SMTP_PASSWORD");
-            var enableSslStr = _configuration["SmtpSettings:EnableSsl"] ?? Environment.GetEnvironmentVariable("SMTP_ENABLE_SSL");
-            var fromEmail = _configuration["SmtpSettings:FromEmail"] ?? Environment.GetEnvironmentVariable("SMTP_FROM_EMAIL") ?? "no-reply@hrm.com";
-
-            if (string.IsNullOrWhiteSpace(host))
+            if (string.IsNullOrWhiteSpace(Setting("Host", "SMTP_HOST")))
             {
                 // Chưa có SMTP thì ghi nội dung ra log để thử trên máy dev. Có SMTP thì không ghi, vì nội dung chứa mã OTP.
                 _logger.LogWarning("SMTP chưa cấu hình, email không được gửi. Tới: {To}. Tiêu đề: {Subject}. Nội dung: {Body}", to, subject, body);
@@ -37,35 +30,46 @@ namespace HrmApi.Infrastructure.Services
 
             try
             {
-                int port = int.TryParse(portStr, out var p) ? p : 587;
-                bool enableSsl = !bool.TryParse(enableSslStr, out var ssl) || ssl;
-
-                using (var client = new SmtpClient(host, port))
-                {
-                    client.EnableSsl = enableSsl;
-                    client.UseDefaultCredentials = false;
-                    if (!string.IsNullOrEmpty(username))
-                    {
-                        client.Credentials = new NetworkCredential(username, password);
-                    }
-
-                    var mailMessage = new MailMessage
-                    {
-                        From = new MailAddress(fromEmail),
-                        Subject = subject,
-                        Body = body,
-                        IsBodyHtml = true
-                    };
-                    mailMessage.To.Add(to);
-
-                    await client.SendMailAsync(mailMessage);
-                    _logger.LogInformation($"Gửi email thành công tới: {to}");
-                }
+                await DeliverAsync(to, subject, body);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, $"Lỗi khi gửi email tới {to}");
+                _logger.LogError(ex, "Lỗi khi gửi email tới {To}", to);
             }
         }
+
+        public async Task DeliverAsync(string to, string subject, string body)
+        {
+            var host = Setting("Host", "SMTP_HOST");
+            if (string.IsNullOrWhiteSpace(host))
+            {
+                throw new MessageSendException("Chưa cấu hình SMTP.", permanent: true);
+            }
+
+            var username = Setting("Username", "SMTP_USERNAME");
+            using var client = new SmtpClient(host, int.TryParse(Setting("Port", "SMTP_PORT"), out var port) ? port : 587)
+            {
+                EnableSsl = !bool.TryParse(Setting("EnableSsl", "SMTP_ENABLE_SSL"), out var ssl) || ssl,
+                UseDefaultCredentials = false,
+            };
+            if (!string.IsNullOrEmpty(username))
+            {
+                client.Credentials = new NetworkCredential(username, Setting("Password", "SMTP_PASSWORD"));
+            }
+
+            using var message = new MailMessage
+            {
+                From = new MailAddress(Setting("FromEmail", "SMTP_FROM_EMAIL") ?? "no-reply@hrm.com", _configuration["SmtpSettings:FromName"]),
+                Subject = subject,
+                Body = body,
+                IsBodyHtml = true,
+            };
+            message.To.Add(to);
+            await client.SendMailAsync(message);
+            _logger.LogInformation("Gửi email thành công tới: {To}", to);
+        }
+
+        private string? Setting(string key, string environmentName)
+            => _configuration[$"SmtpSettings:{key}"] ?? Environment.GetEnvironmentVariable(environmentName);
     }
 }

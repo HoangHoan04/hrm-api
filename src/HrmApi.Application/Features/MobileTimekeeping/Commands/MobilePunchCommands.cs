@@ -36,7 +36,8 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
         {
             Guid employeeId = await ResolveEmployeeIdAsync(cancellationToken);
             EmployeeEntity employee = await _rules.ResolveEmployeeAsync(employeeId, cancellationToken);
-            DateOnly today = BusinessDateHelper.Today();
+            DateTime punchedAt = OfflinePunch.ResolveTime(request.PunchedAt);
+            DateOnly today = OfflinePunch.ToWorkDate(punchedAt);
 
             if (await _rules.HasApprovedLeaveAsync(employee.Id, today, cancellationToken))
             {
@@ -49,7 +50,9 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
                 throw new BusinessException("Bạn đang trong ngày nghỉ phép đã duyệt, không thể chấm công.");
             }
 
-            if (record.CheckInAt.HasValue)
+            // Gửi lại đúng lượt đã lưu (mất mạng giữa chừng) thì coi như thành công
+            bool replayed = request.PunchedAt.HasValue && record.CheckInAt == punchedAt;
+            if (record.CheckInAt.HasValue && !replayed)
             {
                 throw new BusinessException("Bạn đã chấm vào ca hôm nay.");
             }
@@ -68,7 +71,8 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
             double distance = _rules.ValidateGeofence(
                 Latitude, Longitude, request.Latitude, request.Longitude, standard.AllowedRadiusMeters);
 
-            record.CheckInAt = DateTime.UtcNow;
+            record.CheckInAt = punchedAt;
+            OfflinePunch.AppendNote(record, request.PunchedAt, "vào", replayed);
             record.CheckInLatitude = request.Latitude;
             record.CheckInLongitude = request.Longitude;
             record.CheckInDistanceM = distance;
@@ -154,7 +158,8 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
         {
             Guid employeeId = await ResolveEmployeeIdAsync(cancellationToken);
             EmployeeEntity employee = await _rules.ResolveEmployeeAsync(employeeId, cancellationToken);
-            DateOnly today = BusinessDateHelper.Today();
+            DateTime punchedAt = OfflinePunch.ResolveTime(request.PunchedAt);
+            DateOnly today = OfflinePunch.ToWorkDate(punchedAt);
 
             if (await _rules.HasApprovedLeaveAsync(employee.Id, today, cancellationToken))
             {
@@ -168,7 +173,9 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
                 throw new BusinessException("Bạn chưa chấm vào ca hôm nay.");
             }
 
-            if (record.CheckOutAt.HasValue)
+            // Gửi lại đúng lượt đã lưu (mất mạng giữa chừng) thì coi như thành công
+            bool replayed = request.PunchedAt.HasValue && record.CheckOutAt == punchedAt;
+            if (record.CheckOutAt.HasValue && !replayed)
             {
                 throw new BusinessException("Bạn đã chấm ra ca hôm nay.");
             }
@@ -181,7 +188,8 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
             double distance = _rules.ValidateGeofence(
                 Latitude, Longitude, request.Latitude, request.Longitude, standard.AllowedRadiusMeters);
 
-            record.CheckOutAt = DateTime.UtcNow;
+            record.CheckOutAt = punchedAt;
+            OfflinePunch.AppendNote(record, request.PunchedAt, "ra", replayed);
             record.CheckOutLatitude = request.Latitude;
             record.CheckOutLongitude = request.Longitude;
             record.CheckOutDistanceM = distance;
@@ -235,6 +243,47 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
             }
 
             throw new BusinessException("Tài khoản chưa gắn nhân viên. Không thể chấm công.");
+        }
+    }
+
+    /// <summary>
+    /// Lượt chấm công gửi bù khi máy mất mạng. Giờ do điện thoại báo nên chỉ nhận trong 24 giờ và ghi chú lại để nhân sự đối chiếu.
+    /// </summary>
+    internal static class OfflinePunch
+    {
+        private static readonly TimeSpan MaxAge = TimeSpan.FromHours(24);
+        private static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(2);
+
+        public static DateTime ResolveTime(DateTime? punchedAt)
+        {
+            DateTime now = DateTime.UtcNow;
+            if (!punchedAt.HasValue)
+            {
+                return now;
+            }
+
+            // PostgreSQL lưu tới micro giây; cắt về giây để so sánh lượt gửi lại
+            DateTime utc = punchedAt.Value.ToUniversalTime();
+            utc = new DateTime(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
+            return utc > now.Add(ClockSkew) || utc < now.Subtract(MaxAge)
+                ? throw new BusinessException("Lượt chấm công lưu trên máy đã quá 24 giờ hoặc sai giờ. Vui lòng gửi khiếu nại công.")
+                : utc;
+        }
+
+        public static DateOnly ToWorkDate(DateTime utc)
+        {
+            return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, BusinessDateHelper.TimeZone));
+        }
+
+        public static void AppendNote(TimekeepingEntity record, DateTime? punchedAt, string direction, bool replayed)
+        {
+            if (!punchedAt.HasValue || replayed)
+            {
+                return;
+            }
+
+            string note = $"Chấm {direction} khi mất mạng, gửi lúc {BusinessDateHelper.NowLocal:HH:mm dd/MM/yyyy}";
+            record.Note = string.IsNullOrWhiteSpace(record.Note) ? note : $"{record.Note}; {note}";
         }
     }
 

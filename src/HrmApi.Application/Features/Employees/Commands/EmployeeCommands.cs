@@ -20,17 +20,20 @@ namespace HrmApi.Application.Features.Employees.Commands
         private readonly IActionLogService _actionLog;
         private readonly ICurrentUserService _currentUser;
         private readonly IAuthProvisioningService _authProvisioning;
+        private readonly IWebhookDeliveryService _webhooks;
 
         public CreateEmployeeCommandHandler(
             IApplicationDbContext context,
             IActionLogService actionLog,
             ICurrentUserService currentUser,
-            IAuthProvisioningService authProvisioning)
+            IAuthProvisioningService authProvisioning,
+            IWebhookDeliveryService webhooks)
         {
             _context = context;
             _actionLog = actionLog;
             _currentUser = currentUser;
             _authProvisioning = authProvisioning;
+            _webhooks = webhooks;
         }
 
         public async Task<Guid> Handle(CreateEmployeeCommand request, CancellationToken cancellationToken)
@@ -93,6 +96,8 @@ namespace HrmApi.Application.Features.Employees.Commands
                     await _context.SaveChangesAsync(cancellationToken);
                 }
             }
+
+            await _webhooks.PublishAsync(WebhookEventTypes.EmployeeCreated, EmployeeMapper.ToWebhookPayload(employee), cancellationToken);
 
             return employee.Id;
         }
@@ -226,15 +231,18 @@ namespace HrmApi.Application.Features.Employees.Commands
         private readonly IApplicationDbContext _context;
         private readonly IActionLogService _actionLog;
         private readonly IAuthProvisioningService _authProvisioning;
+        private readonly IWebhookDeliveryService _webhooks;
 
         public UpdateEmployeeCommandHandler(
             IApplicationDbContext context,
             IActionLogService actionLog,
-            IAuthProvisioningService authProvisioning)
+            IAuthProvisioningService authProvisioning,
+            IWebhookDeliveryService webhooks)
         {
             _context = context;
             _actionLog = actionLog;
             _authProvisioning = authProvisioning;
+            _webhooks = webhooks;
         }
 
         public async Task<bool> Handle(UpdateEmployeeCommand request, CancellationToken cancellationToken)
@@ -269,6 +277,8 @@ namespace HrmApi.Application.Features.Employees.Commands
                 newValue,
                 "Cập nhật thông tin nhân viên " + employee.FullName + " thành công");
 
+            await _webhooks.PublishAsync(WebhookEventTypes.EmployeeUpdated, EmployeeMapper.ToWebhookPayload(employee), cancellationToken);
+
             return true;
         }
     }
@@ -284,11 +294,13 @@ namespace HrmApi.Application.Features.Employees.Commands
     {
         private readonly IApplicationDbContext _context;
         private readonly IActionLogService _actionLog;
+        private readonly IWebhookDeliveryService _webhooks;
 
-        public ActivateEmployeeCommandHandler(IApplicationDbContext context, IActionLogService actionLog)
+        public ActivateEmployeeCommandHandler(IApplicationDbContext context, IActionLogService actionLog, IWebhookDeliveryService webhooks)
         {
             _context = context;
             _actionLog = actionLog;
+            _webhooks = webhooks;
         }
 
         public async Task<bool> Handle(ActivateEmployeeCommand request, CancellationToken cancellationToken)
@@ -314,6 +326,8 @@ namespace HrmApi.Application.Features.Employees.Commands
                 new { IsDeleted = false },
                 "Kích hoạt nhân viên " + employee.FullName + " thành công");
 
+            await _webhooks.PublishAsync(WebhookEventTypes.EmployeeActivated, EmployeeMapper.ToWebhookPayload(employee), cancellationToken);
+
             return true;
         }
     }
@@ -329,11 +343,13 @@ namespace HrmApi.Application.Features.Employees.Commands
     {
         private readonly IApplicationDbContext _context;
         private readonly IActionLogService _actionLog;
+        private readonly IWebhookDeliveryService _webhooks;
 
-        public DeactivateEmployeeCommandHandler(IApplicationDbContext context, IActionLogService actionLog)
+        public DeactivateEmployeeCommandHandler(IApplicationDbContext context, IActionLogService actionLog, IWebhookDeliveryService webhooks)
         {
             _context = context;
             _actionLog = actionLog;
+            _webhooks = webhooks;
         }
 
         public async Task<bool> Handle(DeactivateEmployeeCommand request, CancellationToken cancellationToken)
@@ -358,6 +374,8 @@ namespace HrmApi.Application.Features.Employees.Commands
                 new { IsDeleted = false },
                 new { IsDeleted = true },
                 "Ngưng hoạt động nhân viên " + employee.FullName + " thành công");
+
+            await _webhooks.PublishAsync(WebhookEventTypes.EmployeeDeactivated, EmployeeMapper.ToWebhookPayload(employee), cancellationToken);
 
             return true;
         }

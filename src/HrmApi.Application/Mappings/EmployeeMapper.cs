@@ -147,6 +147,24 @@ namespace HrmApi.Application.Mappings
                 : null;
         }
 
+        /// <summary>Chỉ gồm thông tin công việc; không gửi CCCD, lương, tài khoản ngân hàng ra ngoài.</summary>
+        public static object ToWebhookPayload(EmployeeEntity e)
+        {
+            return new
+            {
+                e.Id,
+                e.Code,
+                FullName = e.FullName ?? $"{e.LastName} {e.FirstName}".Trim(),
+                e.CompanyEmail,
+                e.CompanyId,
+                e.BranchId,
+                e.DepartmentId,
+                e.PositionId,
+                e.Status,
+                IsActive = !e.IsDeleted,
+            };
+        }
+
         public static object ToLogObject(EmployeeEntity entity)
         {
             return new

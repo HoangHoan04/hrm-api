@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Domain.Entities.Employee;
 using HrmApi.Domain.Entities.Timekeeping;
@@ -7,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace HrmApi.Application.Features.Integrations
 {
@@ -29,6 +31,14 @@ namespace HrmApi.Application.Features.Integrations
     {
         public string? Content { get; set; }
         public List<PunchCsvRowDto>? Rows { get; set; }
+
+        /// <summary>Giới hạn theo công ty của khóa API; không nhận từ phía gọi.</summary>
+        [JsonIgnore]
+        public Guid? CompanyId { get; set; }
+
+        /// <summary>Dữ liệu từ máy chấm công: giữ giờ vào sớm nhất và giờ ra muộn nhất thay vì ghi đè.</summary>
+        [JsonIgnore]
+        public bool MergePunches { get; set; }
     }
 
     public class ImportPunchCsvCommandHandler : IRequestHandler<ImportPunchCsvCommand, ImportPunchCsvResultDto>
@@ -66,7 +76,7 @@ namespace HrmApi.Application.Features.Integrations
 
             List<string> codes = rows.Select(x => x.EmployeeCode.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             Dictionary<string, EmployeeEntity> employees = await _context.EmployeeEntities
-                .Where(x => !x.IsDeleted && codes.Contains(x.Code))
+                .Where(x => !x.IsDeleted && codes.Contains(x.Code) && (request.CompanyId == null || x.CompanyId == request.CompanyId))
                 .ToDictionaryAsync(x => x.Code, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
             int imported = 0;
@@ -98,19 +108,20 @@ namespace HrmApi.Application.Features.Integrations
                     }
 
                     bool isIn = type is PunchType.In or PunchType.CheckIn or "I";
+                    // Giờ không kèm múi giờ là giờ Việt Nam, đúng như máy chấm công và Excel ghi
                     DateTime punchUtc = row.PunchTime.Kind == DateTimeKind.Unspecified
-                        ? DateTime.SpecifyKind(row.PunchTime, DateTimeKind.Utc)
+                        ? TimeZoneInfo.ConvertTimeToUtc(row.PunchTime, BusinessDateHelper.TimeZone)
                         : row.PunchTime.ToUniversalTime();
-                    DateOnly workDate = DateOnly.FromDateTime(punchUtc);
+                    DateOnly workDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(punchUtc, BusinessDateHelper.TimeZone));
 
                     TimekeepingEntity record = await _rules.GetOrCreateTodayRecordAsync(employee, workDate, cancellationToken);
                     if (isIn)
                     {
-                        record.CheckInAt = punchUtc;
+                        record.CheckInAt = request.MergePunches && record.CheckInAt < punchUtc ? record.CheckInAt : punchUtc;
                     }
                     else
                     {
-                        record.CheckOutAt = punchUtc;
+                        record.CheckOutAt = request.MergePunches && record.CheckOutAt > punchUtc ? record.CheckOutAt : punchUtc;
                     }
 
                     record.IsManualAdjusted = true;
@@ -277,14 +288,15 @@ namespace HrmApi.Application.Features.Integrations
             [
                 "yyyy-MM-dd HH:mm:ss",
                 "yyyy-MM-ddTHH:mm:ss",
-                "yyyy-MM-ddTHH:mm:ssZ",
                 "yyyy-MM-dd HH:mm",
                 "dd/MM/yyyy HH:mm:ss",
                 "dd/MM/yyyy HH:mm",
                 "dd-MM-yyyy HH:mm:ss",
                 "dd-MM-yyyy HH:mm",
             ];
-            return DateTime.TryParseExact(raw.Trim(), formats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out punchTime) || DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out punchTime);
+            raw = raw.Trim();
+            return DateTime.TryParseExact(raw, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out punchTime)
+                || DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out punchTime);
         }
     }
 }

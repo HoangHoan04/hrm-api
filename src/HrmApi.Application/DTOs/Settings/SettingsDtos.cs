@@ -85,6 +85,7 @@ namespace HrmApi.Application.DTOs.Settings
         public Guid Id { get; set; }
         public string Code { get; set; } = string.Empty;
         public string Channel { get; set; } = string.Empty;
+        public string? ExternalTemplateId { get; set; }
         public string? Subject { get; set; }
         public string Body { get; set; } = string.Empty;
         public bool IsActive { get; set; }
@@ -97,6 +98,7 @@ namespace HrmApi.Application.DTOs.Settings
     {
         public string? Code { get; set; }
         public string? Channel { get; set; }
+        public string? ExternalTemplateId { get; set; }
         public string? Subject { get; set; }
         public string? Body { get; set; }
         public bool? IsActive { get; set; }
@@ -193,6 +195,7 @@ namespace HrmApi.Application.DTOs.Settings
         public string Provider { get; set; } = string.Empty;
         public string ApiUrl { get; set; } = string.Empty;
         public string ApiKey { get; set; } = string.Empty;
+        public string? SecretKey { get; set; }
         public string? SenderId { get; set; }
         public bool IsActive { get; set; }
         public string? Note { get; set; }
@@ -205,6 +208,7 @@ namespace HrmApi.Application.DTOs.Settings
         public string? Provider { get; set; }
         public string? ApiUrl { get; set; }
         public string? ApiKey { get; set; }
+        public string? SecretKey { get; set; }
         public string? SenderId { get; set; }
         public bool? IsActive { get; set; }
         public string? Note { get; set; }
@@ -225,6 +229,7 @@ namespace HrmApi.Application.DTOs.Settings
         public string SecretKey { get; set; } = string.Empty;
         public string? AccessToken { get; set; }
         public string? RefreshToken { get; set; }
+        public DateTime? AccessTokenExpiresAt { get; set; }
         public bool IsActive { get; set; }
         public string? Note { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -245,8 +250,9 @@ namespace HrmApi.Application.DTOs.Settings
     public class ZaloSendTestRequest
     {
         public Guid? ConfigId { get; set; }
-        public string? UserId { get; set; }
-        public string? Message { get; set; }
+        public string? PhoneNumber { get; set; }
+        public string? TemplateId { get; set; }
+        public Dictionary<string, string>? TemplateData { get; set; }
     }
 
     public class IntegrationAdapterStatusDto

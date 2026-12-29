@@ -4,7 +4,7 @@ namespace HrmApi.Application.Common.Exceptions;
 /// Yêu cầu vi phạm quy tắc nghiệp vụ. API trả 400 kèm nguyên văn thông điệp, nên thông điệp phải đọc được với người dùng.
 /// Kế thừa InvalidOperationException để các đoạn đang bắt kiểu đó vẫn chạy đúng.
 /// </summary>
-public class BusinessException(string message) : InvalidOperationException(message);
+public class BusinessException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
 
 /// <summary>Lỗi có mã HTTP riêng (đăng nhập, phiên, khóa API). API trả { message }.</summary>
 public sealed class AppException(int statusCode, string message) : Exception(message)

@@ -337,6 +337,7 @@ namespace HrmApi.Application.Features.OvertimeRequests
         private readonly IAttendanceRuleService _rules;
         private readonly IWorkflowEngine _workflow;
         private readonly INotificationService _notificationService;
+        private readonly IWebhookDeliveryService _webhooks;
 
         public ReviewOvertimeRequestCommandHandler(
             IApplicationDbContext context,
@@ -344,7 +345,8 @@ namespace HrmApi.Application.Features.OvertimeRequests
             IActionLogService actionLog,
             IAttendanceRuleService rules,
             IWorkflowEngine workflow,
-            INotificationService notificationService)
+            INotificationService notificationService,
+            IWebhookDeliveryService webhooks)
         {
             _context = context;
             _currentUser = currentUser;
@@ -352,6 +354,7 @@ namespace HrmApi.Application.Features.OvertimeRequests
             _rules = rules;
             _workflow = workflow;
             _notificationService = notificationService;
+            _webhooks = webhooks;
         }
 
         public async Task<bool> Handle(ReviewOvertimeRequestCommand request, CancellationToken cancellationToken)
@@ -414,6 +417,11 @@ namespace HrmApi.Application.Features.OvertimeRequests
                     senderId: _currentUser.UserId,
                     cancellationToken: cancellationToken);
 
+                await _webhooks.PublishAsync(
+                    WebhookEventTypes.OvertimeDecided,
+                    new { entity.Id, entity.EmployeeId, entity.WorkDate, entity.RequestedMinutes, entity.ApprovedMinutes, Status = entity.Status.ToString(), entity.ApproverNote },
+                    cancellationToken);
+
                 return true;
             }
 
@@ -463,6 +471,11 @@ namespace HrmApi.Application.Features.OvertimeRequests
                 targetId: entity.Id,
                 senderId: _currentUser.UserId,
                 cancellationToken: cancellationToken);
+
+            await _webhooks.PublishAsync(
+                WebhookEventTypes.OvertimeDecided,
+                new { entity.Id, entity.EmployeeId, entity.WorkDate, entity.RequestedMinutes, entity.ApprovedMinutes, Status = entity.Status.ToString(), entity.ApproverNote },
+                cancellationToken);
 
             return true;
         }

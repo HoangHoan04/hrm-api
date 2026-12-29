@@ -344,6 +344,8 @@ namespace HrmApi.Application.Common.Constants
             A(PermissionCodes.UserManage, "Quản lý", "USER", "MANAGE");
 
             A(PermissionCodes.SystemSettingView, "Xem", "SYSTEM_SETTING", "VIEW", false);
+            A(PermissionCodes.IntegrationsView, "Xem tích hợp", "INTEGRATIONS", "VIEW", false);
+            A(PermissionCodes.IntegrationsManage, "Quản lý tích hợp", "INTEGRATIONS", "MANAGE", false);
             A(PermissionCodes.SystemSettingsView, "Xem cấu hình hệ thống", "SYSTEM_SETTINGS", "VIEW", false);
             A(PermissionCodes.SystemSettingsManage, "Quản lý cấu hình hệ thống", "SYSTEM_SETTINGS", "MANAGE", false);
             A(PermissionCodes.ReportScheduleView, "Xem lịch báo cáo", "REPORT_SCHEDULE", "VIEW", false);
@@ -419,6 +421,7 @@ namespace HrmApi.Application.Common.Constants
             PermissionCodes.TrainingResultView, PermissionCodes.TrainingResultManage,
             PermissionCodes.UserView,
             PermissionCodes.ActionLogView,
+            PermissionCodes.IntegrationsView, PermissionCodes.IntegrationsManage,
             PermissionCodes.SystemSettingsView, PermissionCodes.SystemSettingsManage,
             PermissionCodes.ReportScheduleView, PermissionCodes.ReportScheduleManage,
             PermissionCodes.ComplianceView,

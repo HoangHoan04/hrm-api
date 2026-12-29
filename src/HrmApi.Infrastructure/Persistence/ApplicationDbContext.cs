@@ -28,6 +28,7 @@ namespace HrmApi.Infrastructure.Persistence
         }
 
         public DbSet<NotificationEntity> NotificationEntities { get; set; }
+        public DbSet<OutboxMessageEntity> OutboxMessageEntities { get; set; }
         public DbSet<DeviceTokenEntity> DeviceTokenEntities { get; set; }
         public DbSet<NotificationSettingEntity> NotificationSettingEntities { get; set; }
 
@@ -1264,9 +1265,10 @@ namespace HrmApi.Infrastructure.Persistence
 
             _ = modelBuilder.Entity<NotificationTemplateEntity>(entity =>
             {
-                _ = entity.HasIndex(x => x.Code).IsUnique().HasFilter("\"IsDeleted\" = FALSE");
+                _ = entity.HasIndex(x => new { x.Code, x.Channel }).IsUnique().HasFilter("\"IsDeleted\" = FALSE");
                 _ = entity.Property(x => x.Code).HasMaxLength(80);
                 _ = entity.Property(x => x.Channel).HasMaxLength(20);
+                _ = entity.Property(x => x.ExternalTemplateId).HasMaxLength(80);
                 _ = entity.Property(x => x.Subject).HasMaxLength(300);
             });
 
@@ -1286,7 +1288,7 @@ namespace HrmApi.Infrastructure.Persistence
                 _ = entity.Property(x => x.Name).HasMaxLength(200);
                 _ = entity.Property(x => x.Url).HasMaxLength(1000);
                 _ = entity.Property(x => x.EventTypes).HasMaxLength(1000);
-                _ = entity.Property(x => x.Secret).HasMaxLength(200);
+                _ = entity.Property(x => x.Secret).HasMaxLength(1000);
             });
 
             _ = modelBuilder.Entity<SystemRetentionConfigEntity>(entity =>
@@ -1299,7 +1301,8 @@ namespace HrmApi.Infrastructure.Persistence
                 _ = entity.HasIndex(x => x.Provider);
                 _ = entity.Property(x => x.Provider).HasMaxLength(80);
                 _ = entity.Property(x => x.ApiUrl).HasMaxLength(1000);
-                _ = entity.Property(x => x.ApiKey).HasMaxLength(500);
+                _ = entity.Property(x => x.ApiKey).HasMaxLength(1000);
+                _ = entity.Property(x => x.SecretKey).HasMaxLength(1000);
                 _ = entity.Property(x => x.SenderId).HasMaxLength(80);
             });
 
@@ -1308,9 +1311,9 @@ namespace HrmApi.Infrastructure.Persistence
                 _ = entity.HasIndex(x => x.OaId);
                 _ = entity.Property(x => x.OaId).HasMaxLength(80);
                 _ = entity.Property(x => x.AppId).HasMaxLength(80);
-                _ = entity.Property(x => x.SecretKey).HasMaxLength(500);
-                _ = entity.Property(x => x.AccessToken).HasMaxLength(2000);
-                _ = entity.Property(x => x.RefreshToken).HasMaxLength(2000);
+                _ = entity.Property(x => x.SecretKey).HasMaxLength(1000);
+                _ = entity.Property(x => x.AccessToken).HasMaxLength(4000);
+                _ = entity.Property(x => x.RefreshToken).HasMaxLength(4000);
             });
 
             _ = modelBuilder.Entity<IpAllowlistEntryEntity>(entity =>
@@ -1384,6 +1387,19 @@ namespace HrmApi.Infrastructure.Persistence
                 _ = entity.HasIndex(x => new { x.UserId, x.IsRead, x.CreatedAt });
                 _ = entity.HasIndex(x => x.EmployeeId);
                 _ = entity.HasIndex(x => x.Type);
+            });
+
+            _ = modelBuilder.Entity<OutboxMessageEntity>(entity =>
+            {
+                _ = entity.HasIndex(x => new { x.Status, x.NextAttemptAt });
+                _ = entity.HasIndex(x => x.WebhookSubscriptionId);
+                _ = entity.Property(x => x.Channel).HasMaxLength(20);
+                _ = entity.Property(x => x.Recipient).HasMaxLength(1000);
+                _ = entity.Property(x => x.Subject).HasMaxLength(500);
+                _ = entity.Property(x => x.EventType).HasMaxLength(80);
+                _ = entity.Property(x => x.ExternalTemplateId).HasMaxLength(80);
+                _ = entity.Property(x => x.Status).HasMaxLength(20);
+                _ = entity.Property(x => x.LastError).HasMaxLength(1000);
             });
 
             _ = modelBuilder.Entity<DeviceTokenEntity>(entity =>

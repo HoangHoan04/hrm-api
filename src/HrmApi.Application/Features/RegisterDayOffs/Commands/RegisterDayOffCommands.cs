@@ -178,17 +178,20 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
         private readonly ICurrentUserService _currentUser;
         private readonly IWorkflowEngine _workflow;
         private readonly INotificationService _notificationService;
+        private readonly IWebhookDeliveryService _webhooks;
 
         public ApproveRegisterDayOffCommandHandler(
             IApplicationDbContext context,
             ICurrentUserService currentUser,
             IWorkflowEngine workflow,
-            INotificationService notificationService)
+            INotificationService notificationService,
+            IWebhookDeliveryService webhooks)
         {
             _context = context;
             _currentUser = currentUser;
             _workflow = workflow;
             _notificationService = notificationService;
+            _webhooks = webhooks;
         }
 
         public async Task<bool> Handle(ApproveRegisterDayOffCommand request, CancellationToken cancellationToken)
@@ -256,6 +259,11 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
                 targetId: entity.Id,
                 senderId: _currentUser.UserId,
                 cancellationToken: cancellationToken);
+
+            await _webhooks.PublishAsync(
+                WebhookEventTypes.LeaveDecided,
+                new { entity.Id, entity.EmployeeId, entity.FromDate, entity.ToDate, entity.TotalDays, Status = entity.Status.ToString(), entity.ApproverNote },
+                cancellationToken);
 
             return true;
         }
@@ -362,17 +370,20 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
         private readonly ICurrentUserService _currentUser;
         private readonly IWorkflowEngine _workflow;
         private readonly INotificationService _notificationService;
+        private readonly IWebhookDeliveryService _webhooks;
 
         public RejectRegisterDayOffCommandHandler(
             IApplicationDbContext context,
             ICurrentUserService currentUser,
             IWorkflowEngine workflow,
-            INotificationService notificationService)
+            INotificationService notificationService,
+            IWebhookDeliveryService webhooks)
         {
             _context = context;
             _currentUser = currentUser;
             _workflow = workflow;
             _notificationService = notificationService;
+            _webhooks = webhooks;
         }
 
         public async Task<bool> Handle(RejectRegisterDayOffCommand request, CancellationToken cancellationToken)
@@ -425,6 +436,11 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
                 targetId: entity.Id,
                 senderId: _currentUser.UserId,
                 cancellationToken: cancellationToken);
+
+            await _webhooks.PublishAsync(
+                WebhookEventTypes.LeaveDecided,
+                new { entity.Id, entity.EmployeeId, entity.FromDate, entity.ToDate, entity.TotalDays, Status = entity.Status.ToString(), entity.ApproverNote },
+                cancellationToken);
 
             return true;
         }

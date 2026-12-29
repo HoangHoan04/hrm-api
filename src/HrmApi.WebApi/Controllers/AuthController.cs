@@ -11,10 +11,24 @@ namespace HrmApi.WebApi.Controllers;
 [Route("api/admin/auth")]
 [Route("api/v1/mobile/auth")]
 [Route("api/mobile/auth")]
-public class AuthController(SessionService sessions, PasswordService passwords, TwoFactorService twoFactor, ProfileService profile) : ControllerBase
+public class AuthController(SessionService sessions, PasswordService passwords, TwoFactorService twoFactor, ProfileService profile, SsoService sso) : ControllerBase
 {
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct) => Ok(await sessions.LoginAsync(request, ct));
+
+    [HttpGet("sso/status")]
+    public IActionResult GetSsoStatus() => Ok(sso.GetStatus());
+
+    [HttpPost("sso/{provider}/start")]
+    public async Task<IActionResult> StartSso(string provider, CancellationToken ct) => Ok(await sso.StartAsync(provider, ct));
+
+    [HttpPost("sso/{provider}/callback")]
+    public async Task<IActionResult> CompleteSso(string provider, [FromBody] SsoCallbackRequest request, CancellationToken ct)
+        => Ok(await sso.CompleteAsync(provider, request, ct));
+
+    [HttpPost("sso/verify-2fa")]
+    public async Task<IActionResult> VerifySsoTwoFactor([FromBody] SsoTwoFactorRequest request, CancellationToken ct)
+        => Ok(await sso.VerifyTwoFactorAsync(request, ct));
 
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request, CancellationToken ct) => Ok(await sessions.RefreshAsync(request, ct));

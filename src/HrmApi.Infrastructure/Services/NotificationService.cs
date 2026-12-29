@@ -7,6 +7,7 @@ using HrmApi.Application.Common.Constants;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.DTOs.Notification;
 using HrmApi.Domain.Entities.Notification;
+using HrmApi.Infrastructure.Services.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -17,12 +18,14 @@ namespace HrmApi.Infrastructure.Services
     {
         private readonly IApplicationDbContext _context;
         private readonly IServiceProvider _serviceProvider;
+        private readonly NotificationFanout _fanout;
         private readonly ILogger<NotificationService> _logger;
 
-        public NotificationService(IApplicationDbContext context, IServiceProvider serviceProvider, ILogger<NotificationService> logger)
+        public NotificationService(IApplicationDbContext context, IServiceProvider serviceProvider, NotificationFanout fanout, ILogger<NotificationService> logger)
         {
             _context = context;
             _serviceProvider = serviceProvider;
+            _fanout = fanout;
             _logger = logger;
         }
 
@@ -83,6 +86,7 @@ namespace HrmApi.Infrastructure.Services
             _ = await _context.SaveChangesAsync(cancellationToken);
 
             await TryPublishRealtimeAsync(entity, cancellationToken);
+            await _fanout.EnqueueAsync([entity], cancellationToken);
 
             return entity.Id;
         }
@@ -297,6 +301,8 @@ namespace HrmApi.Infrastructure.Services
                 {
                     await TryPublishRealtimeAsync(entity, cancellationToken);
                 }
+
+                await _fanout.EnqueueAsync(entities, cancellationToken);
             }
 
             return entities.Select(e => e.Id).ToList();
@@ -352,6 +358,7 @@ namespace HrmApi.Infrastructure.Services
                     IsBroadcast = true,
                     CreatedAt = first.CreatedAt,
                 }, cancellationToken);
+                await _fanout.EnqueueAsync(notifications, cancellationToken);
             }
 
             _logger.LogInformation("Broadcast notification sent to {Count} users: {Title}", notifications.Count, dto.Title);
