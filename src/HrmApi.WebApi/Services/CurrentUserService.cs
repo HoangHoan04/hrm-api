@@ -51,6 +51,8 @@ namespace HrmApi.WebApi.Services
             }
         }
 
+        public Guid? SessionId => FindGuidClaim("sid", ClaimTypes.Sid);
+
         public Guid? EmployeeId => FindGuidClaim("employeeId", "employee_id");
 
         public Guid? CompanyId => FindGuidClaim("companyId", "company_id");

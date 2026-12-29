@@ -1,6 +1,7 @@
 using System.Text;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Infrastructure.Persistence;
+using HrmApi.Infrastructure.Security;
 using HrmApi.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,7 @@ namespace HrmApi.Infrastructure
             services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
             services.AddScoped<Microsoft.AspNetCore.Identity.IPasswordHasher<HrmApi.Domain.Entities.Permission.UserEntity>, Microsoft.AspNetCore.Identity.PasswordHasher<HrmApi.Domain.Entities.Permission.UserEntity>>();
             services.AddScoped<IPasswordHasherService, PasswordHasherService>();
+            services.AddSingleton<IAccessTokenService, JwtTokenService>();
             services.AddScoped<IEmailService, EmailService>();
             services.AddScoped<INotificationService, NotificationService>();
             services.AddHttpClient(nameof(UploadFileService));

@@ -3,6 +3,9 @@ namespace HrmApi.Application.Common.Interfaces
     public interface ICurrentUserService
     {
         Guid? UserId { get; }
+
+        /// <summary>Phiên đăng nhập hiện tại (claim sid). Token phát hành trước v2 không có.</summary>
+        Guid? SessionId { get; }
         Guid? EmployeeId { get; }
         Guid? CompanyId { get; }
         Guid? BranchId { get; }

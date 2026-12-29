@@ -1,5 +1,6 @@
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Common.Services;
+using HrmApi.Application.Features.Auth;
 using Microsoft.Extensions.DependencyInjection;
 using System.Reflection;
 
@@ -25,6 +26,12 @@ namespace HrmApi.Application
             _ = services.AddScoped<IWorkflowEngine, WorkflowEngine>();
             _ = services.AddHttpClient(nameof(WebhookDeliveryService));
             _ = services.AddScoped<IWebhookDeliveryService, WebhookDeliveryService>();
+
+            _ = services.AddScoped<AuthUserStore>();
+            _ = services.AddScoped<SessionService>();
+            _ = services.AddScoped<PasswordService>();
+            _ = services.AddScoped<TwoFactorService>();
+            _ = services.AddScoped<ProfileService>();
 
             return services;
         }

@@ -1,8 +1,10 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using HrmApi.Domain.Entities.Permission;
 using HrmApi.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +15,7 @@ namespace HrmApi.Tests;
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string AdminPassword = "Admin@Test123";
+    public const string UserPassword = "Nhanvien@456";
     private readonly string _database = $"hrm_test_{Guid.NewGuid():N}";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -43,6 +46,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await using var scope = Services.CreateAsyncScope();
         return await action(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
     }
+
+    /// <summary>Tạo một tài khoản nhân viên không gắn hồ sơ, trả về tên đăng nhập.</summary>
+    public Task<string> CreateAccountAsync(string? email = null) => WithDbAsync(async db =>
+    {
+        UserEntity user = new() { Username = $"u{Guid.NewGuid():N}"[..14], Email = email };
+        user.PasswordHash = new PasswordHasher<UserEntity>().HashPassword(user, UserPassword);
+        db.UserEntities.Add(user);
+        await db.SaveChangesAsync();
+        return user.Username;
+    });
 
     public async Task<HttpClient> LoginAsync(string username = "admin", string password = AdminPassword)
     {

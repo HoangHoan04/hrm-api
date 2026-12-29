@@ -28,15 +28,10 @@ namespace HrmApi.Infrastructure.Services
             var enableSslStr = _configuration["SmtpSettings:EnableSsl"] ?? Environment.GetEnvironmentVariable("SMTP_ENABLE_SSL");
             var fromEmail = _configuration["SmtpSettings:FromEmail"] ?? Environment.GetEnvironmentVariable("SMTP_FROM_EMAIL") ?? "no-reply@hrm.com";
 
-            _logger.LogInformation("==================================================");
-            _logger.LogInformation($"GỬI EMAIL TỚI: {to}");
-            _logger.LogInformation($"TIÊU ĐỀ: {subject}");
-            _logger.LogInformation($"NỘI DUNG:\n{body}");
-            _logger.LogInformation("==================================================");
-
             if (string.IsNullOrWhiteSpace(host))
             {
-                _logger.LogWarning("SMTP Host chưa được cấu hình. Chỉ ghi log email ra console.");
+                // Chưa có SMTP thì ghi nội dung ra log để thử trên máy dev. Có SMTP thì không ghi, vì nội dung chứa mã OTP.
+                _logger.LogWarning("SMTP chưa cấu hình, email không được gửi. Tới: {To}. Tiêu đề: {Subject}. Nội dung: {Body}", to, subject, body);
                 return;
             }
 
