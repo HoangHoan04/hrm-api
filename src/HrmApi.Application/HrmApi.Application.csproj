@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" />
+    <PackageReference Include="MediatR" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HrmApi.Domain\HrmApi.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="HrmApi.Application.Common.Exceptions" />
+  </ItemGroup>
+
+</Project>

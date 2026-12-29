@@ -1,0 +1,71 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using HrmApi.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace HrmApi.Tests;
+
+/// <summary>Chạy API thật trên một CSDL PostgreSQL tạm, xóa khi xong. Máy chủ lấy từ biến TEST_DB_SERVER.</summary>
+public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+{
+    public const string AdminPassword = "Admin@Test123";
+    private readonly string _database = $"hrm_test_{Guid.NewGuid():N}";
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        var server = Environment.GetEnvironmentVariable("TEST_DB_SERVER") ?? "Host=localhost;Port=5432;Username=postgres;Password=postgres";
+        builder.UseEnvironment("Development");
+        builder.UseSetting("ConnectionStrings:DefaultConnection", $"{server};Database={_database};Encoding=UTF8");
+        builder.UseSetting("JwtSettings:Secret", "khoa-chi-dung-cho-kiem-thu-0123456789");
+        builder.UseSetting("AuthSettings:DefaultEmployeePassword", "Nhanvien@123");
+        builder.UseSetting("Seed:Admin:Password", AdminPassword);
+        builder.UseSetting("Logging:LogLevel:Default", "Warning");
+    }
+
+    public Task InitializeAsync()
+    {
+        _ = Server;
+        return Task.CompletedTask;
+    }
+
+    async Task IAsyncLifetime.DisposeAsync()
+    {
+        await WithDbAsync(db => db.Database.EnsureDeletedAsync());
+        await base.DisposeAsync();
+    }
+
+    public async Task<T> WithDbAsync<T>(Func<ApplicationDbContext, Task<T>> action)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        return await action(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    }
+
+    public async Task<HttpClient> LoginAsync(string username = "admin", string password = AdminPassword)
+    {
+        var client = CreateClient();
+        var login = await client.PostJsonAsync("/api/v1/auth/login", new { username, password });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.GetProperty("accessToken").GetString());
+        return client;
+    }
+}
+
+[CollectionDefinition(Name)]
+public sealed class ApiCollection : ICollectionFixture<ApiFactory>
+{
+    public const string Name = "api";
+}
+
+internal static class HttpExtensions
+{
+    public static async Task<JsonElement> PostJsonAsync(this HttpClient client, string url, object body)
+    {
+        var response = await client.PostAsJsonAsync(url, body);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"{url}: {(int)response.StatusCode} {text}");
+        return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement;
+    }
+}

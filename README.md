@@ -42,16 +42,16 @@ API nằm dưới `/api/v1`, phần cho ứng dụng di động ở `/api/v1/mob
 Cần .NET SDK 10 và PostgreSQL 14 trở lên. Lưu bí mật bằng User Secrets của .NET (nằm ngoài thư mục mã nguồn), chạy từ thư mục gốc của repo:
 
 ```bash
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=HrmApiDb;Username=postgres;Password=<mật khẩu>;Encoding=UTF8" --project HrmApi.WebApi
-dotnet user-secrets set "JwtSettings:Secret" "<chuỗi ngẫu nhiên từ 32 byte>" --project HrmApi.WebApi
-dotnet user-secrets set "AuthSettings:DefaultEmployeePassword" "<mật khẩu ban đầu của nhân viên>" --project HrmApi.WebApi
-dotnet user-secrets set "Seed:Admin:Password" "<mật khẩu lần đầu của admin>" --project HrmApi.WebApi
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=HrmApiDb;Username=postgres;Password=<mật khẩu>;Encoding=UTF8" --project src/HrmApi.WebApi
+dotnet user-secrets set "JwtSettings:Secret" "<chuỗi ngẫu nhiên từ 32 byte>" --project src/HrmApi.WebApi
+dotnet user-secrets set "AuthSettings:DefaultEmployeePassword" "<mật khẩu ban đầu của nhân viên>" --project src/HrmApi.WebApi
+dotnet user-secrets set "Seed:Admin:Password" "<mật khẩu lần đầu của admin>" --project src/HrmApi.WebApi
 ```
 
 Rồi khởi động:
 
 ```bash
-dotnet run --project HrmApi.WebApi --launch-profile http
+dotnet run --project src/HrmApi.WebApi --launch-profile http
 ```
 
 Swagger ở <http://localhost:5036/swagger>. Khi khởi động, API chờ PostgreSQL sẵn sàng (tối đa 30 lần thử), tạo cơ sở dữ liệu `HrmApiDb` nếu chưa có và chạy các migration còn thiếu.
@@ -100,8 +100,8 @@ HrmApi.WebApi/          # Controller, SignalR hub, tác vụ nền, giới hạn
 Cài công cụ một lần bằng `dotnet tool install --global dotnet-ef`, rồi chạy từ thư mục gốc:
 
 ```bash
-dotnet ef migrations add <TenMigration> --project HrmApi.Infrastructure --startup-project HrmApi.WebApi --output-dir Persistence/Migrations
-dotnet ef database update --project HrmApi.Infrastructure --startup-project HrmApi.WebApi
+dotnet ef migrations add <TenMigration> --project src/HrmApi.Infrastructure --startup-project src/HrmApi.WebApi --output-dir Persistence/Migrations
+dotnet ef database update --project src/HrmApi.Infrastructure --startup-project src/HrmApi.WebApi
 ```
 
 Lệnh `database update` cũng tự tạo cơ sở dữ liệu nếu chưa có.
