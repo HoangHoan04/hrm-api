@@ -22,7 +22,7 @@ namespace HrmApi.Infrastructure.Services
 
         private readonly ILogger<UploadFileService> _logger;
         private readonly IHttpClientFactory _httpClientFactory;
-        private readonly Cloudinary _cloudinary;
+        private readonly Cloudinary? _cloudinary;
         private readonly string _catboxUserhash;
         private readonly IAmazonS3? _s3;
         private readonly string _s3Bucket;
@@ -40,13 +40,12 @@ namespace HrmApi.Infrastructure.Services
             var apiKey = GetConfig(configuration, "UploadSettings:Cloudinary:ApiKey", "CLOUDINARY_API_KEY");
             var apiSecret = GetConfig(configuration, "UploadSettings:Cloudinary:ApiSecret", "CLOUDINARY_API_SECRET");
 
-            if (string.IsNullOrWhiteSpace(cloudName) || string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(apiSecret))
+            // Thiếu Cloudinary thì ảnh, âm thanh, tài liệu lưu ở S3; thiếu cả hai thì báo lỗi lúc tải lên.
+            if (!string.IsNullOrWhiteSpace(cloudName) && !string.IsNullOrWhiteSpace(apiKey) && !string.IsNullOrWhiteSpace(apiSecret))
             {
-                throw new BusinessException(
-                    "Thiếu cấu hình Cloudinary (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET)");
+                _cloudinary = new Cloudinary(new Account(cloudName, apiKey, apiSecret));
             }
 
-            _cloudinary = new Cloudinary(new Account(cloudName, apiKey, apiSecret));
             _catboxUserhash = GetConfig(configuration, "UploadSettings:Catbox:UserHash", "CATBOX_USERHASH") ?? string.Empty;
 
             var s3AccessKeyId = GetConfig(configuration, "UploadSettings:S3:AccessKeyId", "AWS_S3_ACCESS_KEY_ID") ?? string.Empty;
@@ -78,7 +77,7 @@ namespace HrmApi.Infrastructure.Services
         {
             if (files == null || files.Count == 0)
             {
-                throw new ArgumentException("Danh sách file trống");
+                throw new BusinessException("Danh sách file trống");
             }
 
             var results = new List<UploadFileResultDto>(files.Count);
@@ -96,6 +95,11 @@ namespace HrmApi.Infrastructure.Services
             CancellationToken cancellationToken = default)
         {
             ValidateFile(file);
+            if (_cloudinary == null && _s3 != null)
+            {
+                return await UploadS3Async(file, folder ?? "wio-images", cancellationToken);
+            }
+
             var result = await UploadToCloudinaryAsync(file, folder ?? "wio-images", cancellationToken);
             return new UploadFileResultDto
             {
@@ -112,6 +116,11 @@ namespace HrmApi.Infrastructure.Services
             CancellationToken cancellationToken = default)
         {
             ValidateFile(file);
+            if (_cloudinary == null && _s3 != null)
+            {
+                return await UploadS3Async(file, folder ?? "wio-audio", cancellationToken);
+            }
+
             var result = await UploadToCloudinaryAsync(file, folder ?? "wio-audio", cancellationToken);
             return new UploadFileResultDto
             {
@@ -128,6 +137,11 @@ namespace HrmApi.Infrastructure.Services
             CancellationToken cancellationToken = default)
         {
             ValidateFile(file);
+            if (_cloudinary == null && _s3 != null)
+            {
+                return await UploadS3Async(file, folder ?? "wio-documents", cancellationToken);
+            }
+
             var result = await UploadToCloudinaryAsync(file, folder ?? "wio-documents", cancellationToken);
             return new UploadFileResultDto
             {
@@ -155,7 +169,7 @@ namespace HrmApi.Infrastructure.Services
         {
             if (string.IsNullOrWhiteSpace(url))
             {
-                throw new ArgumentException("URL is required");
+                throw new BusinessException("URL is required");
             }
 
             using var content = new MultipartFormDataContent();
@@ -322,7 +336,7 @@ namespace HrmApi.Infrastructure.Services
         {
             if (files == null || files.Count == 0)
             {
-                throw new ArgumentException("Danh sách file trống");
+                throw new BusinessException("Danh sách file trống");
             }
 
             var results = new List<UploadFileResultDto>(files.Count);
@@ -340,7 +354,7 @@ namespace HrmApi.Infrastructure.Services
         {
             if (payload.ImageUrls == null || payload.ImageUrls.Count == 0)
             {
-                throw new ArgumentException("Danh sách URL ảnh trống");
+                throw new BusinessException("Danh sách URL ảnh trống");
             }
 
             using var semaphore = new SemaphoreSlim(5);
@@ -383,6 +397,11 @@ namespace HrmApi.Infrastructure.Services
             string folder,
             CancellationToken cancellationToken)
         {
+            if (_cloudinary == null)
+            {
+                throw new BusinessException("Chưa cấu hình nơi lưu tệp (Cloudinary hoặc AWS S3).");
+            }
+
             var fileId = GenerateFileId();
             var ext = UploadMimeHelper.GetExtension(file.ContentType);
             var checksum = ComputeChecksum(file.Buffer);
@@ -542,7 +561,7 @@ namespace HrmApi.Infrastructure.Services
         {
             if (file == null || file.Buffer.Length == 0)
             {
-                throw new ArgumentException("File is required");
+                throw new BusinessException("File is required");
             }
         }
 
