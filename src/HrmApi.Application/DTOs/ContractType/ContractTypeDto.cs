@@ -14,6 +14,7 @@ namespace HrmApi.Application.DTOs.ContractType
         public int? DefaultDurationMonths { get; set; }
         public int? MaxRenewalTimes { get; set; }
         public int? NotifyBeforeExpiryDays { get; set; }
+        public string? TemplateContent { get; set; }
         public bool IsActive { get; set; } = true;
         public int DisplayOrder { get; set; }
     }

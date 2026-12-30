@@ -46,6 +46,11 @@
         public string? TerminationReason { get; set; }
         public string? Status { get; set; }
         public string? FileUrl { get; set; }
+        public string? ESignStatus { get; set; }
+        public string? ESignUrl { get; set; }
+        public string? ESignMessage { get; set; }
+        public DateTime? ESignSentAt { get; set; }
+        public string? NationalId { get; set; }
         public string? Note { get; set; }
         public int? DaysUntilExpiry { get; set; }
         public bool IsExpiringSoon { get; set; }

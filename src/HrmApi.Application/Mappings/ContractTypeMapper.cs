@@ -1,3 +1,4 @@
+using HrmApi.Application.Features.EContracts;
 using HrmApi.Application.DTOs.ContractType;
 using HrmApi.Domain.Entities.Contract;
 
@@ -26,6 +27,7 @@ namespace HrmApi.Application.Mappings
                 DefaultDurationMonths = entity.DefaultDurationMonths,
                 MaxRenewalTimes = entity.MaxRenewalTimes,
                 NotifyBeforeExpiryDays = entity.NotifyBeforeExpiryDays,
+                TemplateContent = entity.TemplateContent,
                 IsActive = entity.IsActive,
                 DisplayOrder = entity.DisplayOrder,
                 CreatedBy = entity.CreatedBy,
@@ -63,6 +65,13 @@ namespace HrmApi.Application.Mappings
             entity.DefaultDurationMonths = fields.DefaultDurationMonths;
             entity.MaxRenewalTimes = fields.MaxRenewalTimes;
             entity.NotifyBeforeExpiryDays = fields.NotifyBeforeExpiryDays;
+            if (fields.TemplateContent != null)
+            {
+                IReadOnlyList<string> unknown = ContractDocument.UnknownFields(fields.TemplateContent);
+                entity.TemplateContent = unknown.Count > 0
+                    ? throw new BusinessException($"Mẫu hợp đồng có chỗ điền không dùng được: {string.Join(", ", unknown)}.")
+                    : string.IsNullOrWhiteSpace(fields.TemplateContent) ? null : fields.TemplateContent;
+            }
             if (fields.IsActive.HasValue)
             {
                 entity.IsActive = fields.IsActive.Value;
@@ -106,6 +115,9 @@ namespace HrmApi.Application.Mappings
         public int? DefaultDurationMonths { get; set; }
         public int? MaxRenewalTimes { get; set; }
         public int? NotifyBeforeExpiryDays { get; set; }
+
+        /// <summary>Không gửi thì giữ mẫu cũ, gửi chuỗi rỗng thì quay về mẫu có sẵn.</summary>
+        public string? TemplateContent { get; set; }
         public bool? IsActive { get; set; }
         public int? DisplayOrder { get; set; }
     }

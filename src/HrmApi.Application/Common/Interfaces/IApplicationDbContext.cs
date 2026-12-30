@@ -9,6 +9,7 @@ using HrmApi.Domain.Entities.Leave;
 using HrmApi.Domain.Entities.Notification;
 using HrmApi.Domain.Entities.Organization;
 using HrmApi.Domain.Entities.Payroll;
+using HrmApi.Domain.Entities.Process;
 using HrmApi.Domain.Entities.Performance;
 using HrmApi.Domain.Entities.Permission;
 using HrmApi.Domain.Entities.Recruitment;
@@ -66,6 +67,11 @@ namespace HrmApi.Application.Common.Interfaces
         DbSet<TransferEmployeePositionEntity> TransferEmployeePositionEntities { get; }
 
         DbSet<SalaryConfigEntity> SalaryConfigEntities { get; }
+        DbSet<EContractConfigEntity> EContractConfigEntities { get; }
+        DbSet<ProcessTemplateEntity> ProcessTemplateEntities { get; }
+        DbSet<ProcessTemplateItemEntity> ProcessTemplateItemEntities { get; }
+        DbSet<EmployeeProcessEntity> EmployeeProcessEntities { get; }
+        DbSet<EmployeeProcessTaskEntity> EmployeeProcessTaskEntities { get; }
         DbSet<SalaryInquiryEntity> SalaryInquiryEntities { get; }
         DbSet<SalaryInquiryMessageEntity> SalaryInquiryMessageEntities { get; }
         DbSet<SalaryEntity> SalaryEntities { get; }

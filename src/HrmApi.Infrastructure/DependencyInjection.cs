@@ -50,6 +50,8 @@ namespace HrmApi.Infrastructure
 
             services.AddSingleton<ISecretProtector, AesSecretProtector>();
             services.AddSingleton<ISsoIdentityProvider, SsoIdentityProvider>();
+            services.AddSingleton<IDocumentPdfRenderer, DocumentPdfRenderer>();
+            services.AddHttpClient<HrmApi.Application.Features.EContracts.IEContractClient, EContractClient>(client => client.Timeout = TimeSpan.FromSeconds(60));
             services.AddHttpClient<ISmsSender, SmsSender>(client => client.Timeout = TimeSpan.FromSeconds(20));
             services.AddHttpClient<IZaloSender, ZaloSender>(client => client.Timeout = TimeSpan.FromSeconds(20));
             services.AddHttpClient(OutboxDispatcher.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(20))

@@ -36,6 +36,8 @@ namespace HrmApi.Application
             _ = services.AddScoped<ProfileService>();
 
             _ = services.AddScoped<ExternalQueries>();
+            _ = services.AddScoped<HrmApi.Application.Features.EContracts.EContractService>();
+            _ = services.AddScoped<HrmApi.Application.Features.Processes.EmployeeProcessService>();
 
             _ = services.AddSingleton<CustomFieldCache>();
             _ = services.AddScoped<CustomFieldService>();

@@ -44,6 +44,8 @@ public sealed class FakeInternet : HttpMessageHandler
             "rest.esms.vn" => Json(new { CodeResult = body.Contains("84900000000") ? "99" : "100", SMSID = "sms-1", ErrorMessage = "Lỗi thử" }),
             "oauth.zaloapp.com" => Json(new { access_token = "zalo-moi", refresh_token = "refresh-moi", expires_in = "90000" }),
             "business.openapi.zalo.me" => Json(new { error = 0, data = new { msg_id = "zns-1" } }),
+            "econtract.test" => Json(request.Method == HttpMethod.Post ? new { id = JsonDocument.Parse(body).RootElement.GetProperty("reference").GetString(), signUrl = "https://econtract.test/ky" }
+                : new { id = "", status = "DECLINED", message = "Nhân viên từ chối ký" }),
             "exp.host" => Json(new { data = new { status = "ok", id = "push-1" } }),
             _ => new HttpResponseMessage(WebhookStatus),
         };

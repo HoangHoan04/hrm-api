@@ -181,6 +181,20 @@ namespace HrmApi.Domain.Entities.Contract
         /// </summary>
         public string? FileUrl { get; set; }
 
+        /// <summary>Tiến độ ký ở nhà cung cấp eContract, trống khi ký giấy (xem ESignStatus)</summary>
+        public string? ESignStatus { get; set; }
+
+        /// <summary>Mã hồ sơ phía nhà cung cấp</summary>
+        public string? ESignRef { get; set; }
+        public string? ESignUrl { get; set; }
+        public string? ESignMessage { get; set; }
+        public DateTime? ESignSentAt { get; set; }
+
+        /// <summary>
+        /// Mã định danh do Nền tảng hợp đồng lao động điện tử cấp: một chữ A, B, C và 12 chữ số (Nghị định 337/2025). Doanh nghiệp không tự tạo
+        /// </summary>
+        public string? NationalId { get; set; }
+
         /// <summary>
         /// Ghi chú thêm
         /// </summary>
