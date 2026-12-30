@@ -83,11 +83,17 @@ Không ghi mật khẩu hay khóa vào `appsettings.json`. Trước khi chạy t
 
 - **Giờ làm của một ngày** lấy theo thứ tự: lịch làm việc của ngày đó, lịch cố định theo tuần, rồi giờ của chức vụ.
 - **Tính lương** dùng bảng tổng hợp công của tháng. Lương cơ bản lấy từ lịch sử lương, không có thì lấy từ hợp đồng. Nhân viên chưa có lương cơ bản hoặc đã có phiếu lương chốt sẽ bị bỏ qua kèm lý do.
+- **Công trả lương** gồm công đi làm, ngày phép có lương và ngày lễ. Sau khi cập nhật bản này, hãy chạy lại "Tổng hợp công" rồi mới chạy lương.
+- **Tăng ca** tính 150% ngày thường, 200% ngày nghỉ tuần, 300% ngày lễ; làm đêm cộng 30%, tăng ca đêm cộng thêm 20% đơn giá ban ngày của loại ngày đó.
+- **Nghỉ phép**: xin theo buổi, theo ngày hoặc theo giờ trong ca. Loại nghỉ quyết định có tự cấp phép đầu năm không, cộng thêm theo thâm niên và cho chuyển phép dư tới ngày nào. Tự cấp phép mặc định tắt, nhân sự bật ở cấu hình loại nghỉ.
+- **Phiếu lương**: nhân viên chỉ thấy phiếu đã duyệt hoặc đã trả. PDF tải qua địa chỉ sống 5 phút. Gửi email theo kỳ chỉ gửi một lần cho mỗi phiếu, trừ khi chọn gửi lại. Phiếu đã hủy được tính lại khi chạy lương.
+- **Rà kỳ lương** trước khi chốt: so với kỳ trước, báo thực lĩnh lệch quá ngưỡng, phiếu khấu trừ chưa tính vào, người có công mà chưa có phiếu. Còn lỗi thì phải xác nhận mới chốt được.
 - **Thuế TNCN và bảo hiểm** tính theo kỳ lương: từ 2026 dùng biểu 5 bậc, giảm trừ 15,5 triệu và 6,2 triệu mỗi người phụ thuộc, miễn thuế tiền tăng ca; trước đó dùng biểu 7 bậc. Nếu màn hình cấu hình tỷ lệ theo năm có dòng của năm đó thì mức giảm trừ lấy từ đó. Lương đóng BHXH, BHYT chặn ở 20 lần lương cơ sở. BHTN chặn ở 20 lần lương tối thiểu của vùng khai ở chi nhánh, chưa khai thì dùng vùng I; lương cơ bản dưới mức tối thiểu của vùng được cảnh báo khi xem trước và chạy lương. Hãy để kế toán đối chiếu trước kỳ trả lương đầu tiên.
 - **Quyền mặc định**: trên cơ sở dữ liệu mới, vai trò HR, MANAGER, EMPLOYEE được gán sẵn quyền khi khởi động. Vai trò đã có quyền thì không bị đụng tới.
+- **Phạm vi dữ liệu**: nhân viên chỉ xem được lương, công, đơn nghỉ, tăng ca, hợp đồng của mình; quản lý xem thêm cấp dưới trực tiếp và phòng ban mình phụ trách.
 - **Giờ trong file chấm công** không kèm múi giờ được hiểu là giờ Việt Nam.
 - **Chấm công khi mất mạng**: ứng dụng gửi bù kèm giờ bấm, API chỉ nhận trong 24 giờ và ghi chú vào bảng công để nhân sự đối chiếu.
-- **Tác vụ nền** đánh dấu hợp đồng sắp hết hạn, áp dụng điều chuyển đến ngày, dọn dữ liệu theo chính sách lưu trữ và chạy báo cáo theo lịch.
+- **Tác vụ nền** đánh dấu hợp đồng sắp hết hạn, áp dụng điều chuyển đến ngày, dọn dữ liệu theo chính sách lưu trữ và chạy báo cáo theo lịch, nhắc quên chấm công và chúc sinh nhật. Bật lưu trữ dữ liệu thì bản ghi xóa mềm quá hạn sẽ bị xóa hẳn.
 - **Đăng nhập** sai 5 lần khóa 15 phút; có xác thực hai bước (TOTP), quên mật khẩu qua OTP email, xem và thu hồi phiên; token làm mới sống 7 ngày.
 
 ## Tích hợp
