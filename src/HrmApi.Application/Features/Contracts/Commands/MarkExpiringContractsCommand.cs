@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Domain.Entities.Contract;
 using HrmApi.Domain.Enums;
@@ -40,7 +41,7 @@ namespace HrmApi.Application.Features.Contracts.Commands
         public async Task<MarkExpiringContractsResult> Handle(MarkExpiringContractsCommand request, CancellationToken cancellationToken)
         {
             int withinDays = request.WithinDays > 0 ? request.WithinDays : 30;
-            DateTime today = DateTime.UtcNow.Date;
+            DateTime today = BusinessDateHelper.TodayUtc();
             DateTime maxDate = today.AddDays(withinDays);
 
             List<ContractEntity> contracts = await _context.ContractEntities

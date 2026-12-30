@@ -1,4 +1,6 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Features.Contracts.Commands;
+using HrmApi.Application.Features.DayOffAllocations;
 using HrmApi.Application.Features.Settings;
 using HrmApi.Application.Features.TransferEmployees.Commands;
 using MediatR;
@@ -70,6 +72,11 @@ namespace HrmApi.WebApi.Background
             _logger.LogInformation(
                 "ContractExpiryJob done: marked={Marked}, renewals={Renewals}",
                 expiry.MarkedCount, expiry.ReviewRenewalsCreated);
+
+            // Cấp phép năm cho nhân viên chưa có quỹ, gồm cả người mới vào giữa năm
+            AllocateLeaveYearResultDto leave = await mediator.Send(
+                new AllocateLeaveYearCommand { Year = BusinessDateHelper.Today().Year }, cancellationToken);
+            _logger.LogInformation("AllocateLeaveYear done: created={Created}", leave.CreatedCount);
 
             ApplyDueTransfersResult transfers = await mediator.Send(new ApplyDueTransfersCommand(), cancellationToken);
             _logger.LogInformation(

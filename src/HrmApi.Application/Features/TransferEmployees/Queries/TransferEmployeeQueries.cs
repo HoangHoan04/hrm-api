@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Constants;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Common.Models;
@@ -342,7 +343,7 @@ namespace HrmApi.Application.Features.TransferEmployees.Queries
             TransferEmployeePositionEntity fake = new()
             {
                 EmployeeId = employee.Id,
-                EffectiveDate = DateTime.UtcNow.Date,
+                EffectiveDate = BusinessDateHelper.TodayUtc(),
                 OldCompanyId = employee.CompanyId,
                 NewCompanyId = employee.CompanyId,
                 OldBranchId = employee.BranchId,

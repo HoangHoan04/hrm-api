@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Features.Contracts.Commands;
 using HrmApi.Application.Mappings;
@@ -74,7 +75,7 @@ namespace HrmApi.Application.Features.ReviewRenewals.Commands
             {
                 ContractId = contract.Id,
                 EmployeeId = contract.EmployeeId,
-                ReviewDate = request.ReviewDate ?? DateTime.UtcNow.Date,
+                ReviewDate = request.ReviewDate ?? BusinessDateHelper.TodayUtc(),
                 ReviewedBy = string.IsNullOrWhiteSpace(request.ReviewedBy)
                     ? (_currentUser.Username ?? _currentUser.UserCode)
                     : request.ReviewedBy.Trim(),
@@ -346,7 +347,7 @@ namespace HrmApi.Application.Features.ReviewRenewals.Commands
                 _ = await _mediator.Send(new TerminateContractCommand
                 {
                     Id = entity.ContractId,
-                    TerminationDate = entity.ProposedStartDate ?? DateTime.UtcNow.Date,
+                    TerminationDate = entity.ProposedStartDate ?? BusinessDateHelper.TodayUtc(),
                     TerminationReason = entity.ReviewComment ?? entity.Note ?? "Chấm dứt theo kết quả đánh giá gia hạn",
                     SyncEmployeeResignation = true
                 }, cancellationToken);

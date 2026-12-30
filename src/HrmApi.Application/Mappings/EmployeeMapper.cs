@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.DTOs.Employee;
 using HrmApi.Domain.Entities.Employee;
 using HrmApi.Domain.Enums;
@@ -279,7 +280,7 @@ namespace HrmApi.Application.Mappings
 
         public static EmployeeFileDto ToFileDto(EmployeeFileEntity entity)
         {
-            DateTime today = DateTime.UtcNow.Date;
+            DateTime today = BusinessDateHelper.TodayUtc();
             return new()
             {
                 Id = entity.Id,

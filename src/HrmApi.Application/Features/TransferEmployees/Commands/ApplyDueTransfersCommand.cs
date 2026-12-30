@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Domain.Enums;
 using MediatR;
@@ -32,7 +33,7 @@ namespace HrmApi.Application.Features.TransferEmployees.Commands
 
         public async Task<ApplyDueTransfersResult> Handle(ApplyDueTransfersCommand request, CancellationToken cancellationToken)
         {
-            DateTime today = DateTime.UtcNow.Date;
+            DateTime today = BusinessDateHelper.TodayUtc();
             List<Guid> dueIds = await _context.TransferEmployeeEntities
                 .AsNoTracking()
                 .Where(x => !x.IsDeleted

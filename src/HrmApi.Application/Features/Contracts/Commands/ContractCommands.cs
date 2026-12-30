@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Mappings;
 using HrmApi.Domain.Entities.Contract;
@@ -290,7 +291,7 @@ namespace HrmApi.Application.Features.Contracts.Commands
             }
 
             object oldValue = ContractMapper.ToLogObject(entity);
-            entity.SignDate = request.SignDate ?? DateTime.UtcNow.Date;
+            entity.SignDate = request.SignDate ?? BusinessDateHelper.TodayUtc();
             if (!string.IsNullOrWhiteSpace(request.SignedByCompanyRepresentative))
             {
                 entity.SignedByCompanyRepresentative = request.SignedByCompanyRepresentative.Trim();
@@ -365,7 +366,7 @@ namespace HrmApi.Application.Features.Contracts.Commands
             }
 
             object oldValue = ContractMapper.ToLogObject(entity);
-            entity.TerminationDate = request.TerminationDate ?? DateTime.UtcNow.Date;
+            entity.TerminationDate = request.TerminationDate ?? BusinessDateHelper.TodayUtc();
             entity.TerminationReason = request.TerminationReason.Trim();
             entity.Status = ContractStatus.Terminated;
             entity.UpdatedAt = DateTime.UtcNow;
@@ -453,7 +454,7 @@ namespace HrmApi.Application.Features.Contracts.Commands
             }
 
             DateTime startDate = request.StartDate
-                ?? oldContract.EndDate?.Date.AddDays(1) ?? DateTime.UtcNow.Date;
+                ?? oldContract.EndDate?.Date.AddDays(1) ?? BusinessDateHelper.TodayUtc();
             DateTime? endDate = request.EndDate;
             if (contractType != null)
             {
@@ -511,7 +512,7 @@ namespace HrmApi.Application.Features.Contracts.Commands
                 PreviousContractId = oldContract.Id,
                 RenewalTimes = oldContract.RenewalTimes + 1,
                 Status = request.SignImmediately ? ContractStatus.Active : ContractStatus.Draft,
-                SignDate = request.SignImmediately ? DateTime.UtcNow.Date : null,
+                SignDate = request.SignImmediately ? BusinessDateHelper.TodayUtc() : null,
                 Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
                 IsDeleted = false,
                 CreatedAt = DateTime.UtcNow,

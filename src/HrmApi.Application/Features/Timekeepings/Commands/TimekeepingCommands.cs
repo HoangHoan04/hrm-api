@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Mappings;
 using HrmApi.Domain.Entities.Employee;
@@ -116,155 +117,35 @@ namespace HrmApi.Application.Features.Timekeepings.Commands
             var from = new DateOnly(request.Year, request.Month, 1);
             DateOnly to = from.AddMonths(1).AddDays(-1);
 
-            List<Guid> scheduleEmpIds = await _context.WorkScheduledEmployeeEntities.AsNoTracking()
-                .Where(x => !x.IsDeleted && x.WorkDate >= from && x.WorkDate <= to)
-                .Select(x => x.EmployeeId)
-                .Distinct()
-                .ToListAsync(cancellationToken);
-
-            List<Guid> tkEmpIds = await _context.TimekeepingEntities.AsNoTracking()
-                .Where(x => !x.IsDeleted && x.WorkDate >= from && x.WorkDate <= to)
-                .Select(x => x.EmployeeId)
-                .Distinct()
-                .ToListAsync(cancellationToken);
-
-            var employeeIds = scheduleEmpIds.Union(tkEmpIds).Distinct().ToList();
-
-            if (request.CompanyId.HasValue || request.BranchId.HasValue)
+            // Cả nhân viên chỉ có ca mặc định mà chưa chấm lần nào, nếu không họ biến mất khỏi bảng công và bảng lương
+            IQueryable<EmployeeEntity> query = _context.EmployeeEntities.AsNoTracking()
+                .Where(e => !e.IsDeleted
+                    && (_context.WorkScheduledEmployeeEntities.Any(x => x.EmployeeId == e.Id && !x.IsDeleted && x.WorkDate >= from && x.WorkDate <= to)
+                        || _context.TimekeepingEntities.Any(x => x.EmployeeId == e.Id && !x.IsDeleted && x.WorkDate >= from && x.WorkDate <= to)
+                        || _context.EmployeeWorkPatternEntities.Any(x => x.EmployeeId == e.Id && !x.IsDeleted && x.IsActive
+                            && x.EffectiveFrom <= to && (x.EffectiveTo == null || x.EffectiveTo >= from))));
+            if (request.CompanyId.HasValue && request.CompanyId != Guid.Empty)
             {
-                IQueryable<EmployeeEntity> filtered = _context.EmployeeEntities.AsNoTracking().Where(e => employeeIds.Contains(e.Id));
-                if (request.CompanyId.HasValue && request.CompanyId != Guid.Empty)
-                {
-                    filtered = filtered.Where(e => e.CompanyId == request.CompanyId);
-                }
-
-                if (request.BranchId.HasValue && request.BranchId != Guid.Empty)
-                {
-                    filtered = filtered.Where(e => e.BranchId == request.BranchId);
-                }
-
-                employeeIds = await filtered.Select(e => e.Id).ToListAsync(cancellationToken);
+                query = query.Where(e => e.CompanyId == request.CompanyId);
             }
 
-            List<PublicHolidayEntity> holidays = await _context.PublicHolidayEntities.AsNoTracking()
-                .Where(x => !x.IsDeleted && x.IsActive)
-                .ToListAsync(cancellationToken);
-
-            var holidayDates = new HashSet<DateOnly>();
-            for (DateOnly d = from; d <= to; d = d.AddDays(1))
+            if (request.BranchId.HasValue && request.BranchId != Guid.Empty)
             {
-                foreach (PublicHolidayEntity? h in holidays)
-                {
-                    if (h.IsRecurringYearly)
-                    {
-                        if (h.HolidayDate.Month == d.Month && h.HolidayDate.Day == d.Day)
-                        {
-                            _ = holidayDates.Add(d);
-                        }
-                    }
-                    else if (h.HolidayDate == d)
-                    {
-                        _ = holidayDates.Add(d);
-                    }
-                }
+                query = query.Where(e => e.BranchId == request.BranchId);
+            }
+
+            List<EmployeeEntity> employees = await query.ToListAsync(cancellationToken);
+            Dictionary<Guid, HashSet<DateOnly>> holidaysByCompany = [];
+            foreach (Guid companyId in employees.Select(x => x.CompanyId ?? Guid.Empty).Distinct())
+            {
+                holidaysByCompany[companyId] = await LeaveDayCalculator.LoadHolidayDatesAsync(
+                    _context, from, to, companyId == Guid.Empty ? null : companyId, cancellationToken);
             }
 
             int summarized = 0;
-            foreach (Guid employeeId in employeeIds)
+            foreach (EmployeeEntity employee in employees)
             {
-                EmployeeEntity? employee = await _context.EmployeeEntities
-                    .FirstOrDefaultAsync(x => x.Id == employeeId && !x.IsDeleted, cancellationToken);
-                if (employee == null)
-                {
-                    continue;
-                }
-
-                List<DateOnly> scheduleDates = await _context.WorkScheduledEmployeeEntities.AsNoTracking()
-                    .Where(x => x.EmployeeId == employeeId && !x.IsDeleted && x.WorkDate >= from && x.WorkDate <= to)
-                    .Select(x => x.WorkDate)
-                    .Distinct()
-                    .ToListAsync(cancellationToken);
-
-                foreach (DateOnly workDate in scheduleDates)
-                {
-                    if (holidayDates.Contains(workDate))
-                    {
-                        continue;
-                    }
-
-                    TimekeepingEntity? existing = await _context.TimekeepingEntities
-                        .FirstOrDefaultAsync(x => x.EmployeeId == employeeId && x.WorkDate == workDate && !x.IsDeleted, cancellationToken);
-
-                    if (existing == null)
-                    {
-                        bool onLeave = await _rules.HasApprovedLeaveAsync(employeeId, workDate, cancellationToken);
-                        WorkWindowResult window = await _rules.ResolveWorkWindowAsync(employee, workDate, cancellationToken);
-                        _ = _context.TimekeepingEntities.Add(new TimekeepingEntity
-                        {
-                            EmployeeId = employeeId,
-                            CompanyId = employee.CompanyId,
-                            BranchId = window.BranchId ?? employee.BranchId,
-                            WorkDate = workDate,
-                            ShiftId = window.ShiftId,
-                            ShiftMasterId = window.ShiftMasterId,
-                            Status = onLeave ? AttendanceStatus.LEAVE : AttendanceStatus.ABSENT,
-                            CreatedAt = DateTime.UtcNow,
-                            IsDeleted = false
-                        });
-                    }
-                    else if (!existing.CheckInAt.HasValue
-                             && existing.Status != AttendanceStatus.LEAVE
-                             && existing.Status != AttendanceStatus.ABSENT
-                             && !existing.IsManualAdjusted)
-                    {
-                        bool onLeave = await _rules.HasApprovedLeaveAsync(employeeId, workDate, cancellationToken);
-                        existing.Status = onLeave ? AttendanceStatus.LEAVE : AttendanceStatus.ABSENT;
-                        existing.UpdatedAt = DateTime.UtcNow;
-                    }
-                }
-
-                _ = await _context.SaveChangesAsync(cancellationToken);
-
-                List<TimekeepingEntity> records = await _context.TimekeepingEntities.AsNoTracking()
-                    .Where(x => x.EmployeeId == employeeId && !x.IsDeleted && x.WorkDate >= from && x.WorkDate <= to)
-                    .ToListAsync(cancellationToken);
-
-                TimekeepingSummaryEntity? summary = await _context.TimekeepingSummaryEntities
-                    .FirstOrDefaultAsync(x => x.EmployeeId == employeeId && x.Year == request.Year && x.Month == request.Month && !x.IsDeleted, cancellationToken);
-
-                if (summary == null)
-                {
-                    summary = new TimekeepingSummaryEntity
-                    {
-                        EmployeeId = employeeId,
-                        Year = request.Year,
-                        Month = request.Month,
-                        CreatedAt = DateTime.UtcNow,
-                        IsDeleted = false
-                    };
-                    _ = _context.TimekeepingSummaryEntities.Add(summary);
-                }
-
-                summary.CompanyId = employee.CompanyId;
-                summary.BranchId = employee.BranchId;
-                summary.OnTimeDays = records.Count(r => r.Status == AttendanceStatus.ON_TIME);
-                summary.LateDays = records.Count(r => r.Status == AttendanceStatus.LATE);
-                summary.EarlyDays = records.Count(r => r.Status == AttendanceStatus.EARLY);
-                summary.LeaveDays = records.Count(r => r.Status == AttendanceStatus.LEAVE);
-                summary.AbsentDays = records.Count(r => r.Status == AttendanceStatus.ABSENT);
-                summary.IncompleteDays = records.Count(r => r.Status == AttendanceStatus.INCOMPLETE);
-                summary.WorkingDays = records.Count(r =>
-                    r.Status is AttendanceStatus.ON_TIME
-                    or AttendanceStatus.LATE
-                    or AttendanceStatus.EARLY);
-                summary.TotalWorkedMinutes = records.Sum(r => r.WorkedMinutes);
-                summary.TotalLateMinutes = records.Sum(r => r.LateMinutes);
-                summary.TotalEarlyMinutes = records.Sum(r => r.EarlyMinutes);
-                summary.TotalOtMinutes = records.Sum(r => r.OtMinutes);
-                summary.TotalNightMinutes = records.Sum(r => r.NightMinutes);
-                summary.UpdatedAt = DateTime.UtcNow;
-
-                _ = await _context.SaveChangesAsync(cancellationToken);
+                await SummarizeEmployeeAsync(employee, from, to, holidaysByCompany[employee.CompanyId ?? Guid.Empty], cancellationToken);
                 summarized++;
             }
 
@@ -277,6 +158,139 @@ namespace HrmApi.Application.Features.Timekeepings.Commands
                 $"Tổng hợp công tháng {request.Month}/{request.Year}");
 
             return summarized;
+        }
+
+        private async Task SummarizeEmployeeAsync(
+            EmployeeEntity employee, DateOnly from, DateOnly to, HashSet<DateOnly> holidays, CancellationToken cancellationToken)
+        {
+            // Ngày chưa tới thì chưa tính vắng, cũng chưa trả lương
+            DateOnly today = BusinessDateHelper.Today();
+            HashSet<DateOnly> workDates = await _rules.GetWorkDatesAsync(employee, from, to, cancellationToken);
+            _ = workDates.RemoveWhere(x => x > today);
+
+            List<TimekeepingEntity> records = await _context.TimekeepingEntities
+                .Where(x => x.EmployeeId == employee.Id && !x.IsDeleted && x.WorkDate >= from && x.WorkDate <= to)
+                .ToListAsync(cancellationToken);
+            var leaves = await (
+                from l in _context.RegisterDayOffEntities.AsNoTracking()
+                join c in _context.DayOffConfigEntities.AsNoTracking() on l.DayOffConfigId equals (Guid?)c.Id into configs
+                from c in configs.DefaultIfEmpty()
+                where l.EmployeeId == employee.Id && !l.IsDeleted && l.Status == DayOffStatus.APPROVED && l.FromDate <= to && l.ToDate >= @from
+                select new { l.FromDate, l.ToDate, l.Session, l.TotalDays, IsPaid = c == null || c.IsPaid })
+                .ToListAsync(cancellationToken);
+            HashSet<DateOnly> restDayOvertime = (await _context.OvertimeRequestEntities.AsNoTracking()
+                .Where(x => x.EmployeeId == employee.Id && !x.IsDeleted && x.Status == OvertimeRequestStatus.Approved
+                    && x.WorkDate >= from && x.WorkDate <= to
+                    && (x.OtType == OvertimeType.DayOff || x.OtType == OvertimeType.Holiday))
+                .Select(x => x.WorkDate)
+                .ToListAsync(cancellationToken)).ToHashSet();
+
+            decimal workDays = 0, paidLeave = 0, unpaidLeave = 0, holidayDays = 0;
+            foreach (DateOnly date in workDates.Union(records.Select(x => x.WorkDate)).Order())
+            {
+                TimekeepingEntity? record = records.FirstOrDefault(x => x.WorkDate == date);
+                bool isWorkDate = workDates.Contains(date);
+                if (holidays.Contains(date) && isWorkDate)
+                {
+                    // Lễ được hưởng nguyên lương; có đi làm thì phần làm trả theo đơn tăng ca ngày lễ
+                    holidayDays++;
+                    continue;
+                }
+
+                decimal paid = 0, unpaid = 0;
+                foreach (var leave in leaves.Where(x => x.FromDate <= date && x.ToDate >= date))
+                {
+                    decimal part = leave.Session == LeaveSession.FULL ? 1 : leave.TotalDays;
+                    paid += leave.IsPaid ? part : 0;
+                    unpaid += leave.IsPaid ? 0 : part;
+                }
+
+                paid = Math.Min(1, paid);
+                unpaid = Math.Min(1 - paid, unpaid);
+                bool wholeLeave = paid + unpaid >= LeaveWindowHelper.WholeDay;
+
+                if (isWorkDate && date < today)
+                {
+                    record = MarkMissing(record, employee, date, wholeLeave, records);
+                }
+
+                if (isWorkDate)
+                {
+                    paidLeave += paid;
+                    unpaidLeave += unpaid;
+                }
+                else if (restDayOvertime.Contains(date))
+                {
+                    continue;
+                }
+
+                // Quên chấm ra thì chưa đủ một công, dù trạng thái đang là đi muộn
+                if (record?.Status is AttendanceStatus.ON_TIME or AttendanceStatus.LATE or AttendanceStatus.EARLY
+                    && (record.CheckOutAt.HasValue || record.IsManualAdjusted))
+                {
+                    workDays += 1 - paid - unpaid;
+                }
+            }
+
+            TimekeepingSummaryEntity? summary = await _context.TimekeepingSummaryEntities
+                .FirstOrDefaultAsync(x => x.EmployeeId == employee.Id && x.Year == from.Year && x.Month == from.Month && !x.IsDeleted, cancellationToken);
+            if (summary == null)
+            {
+                summary = new TimekeepingSummaryEntity { EmployeeId = employee.Id, Year = from.Year, Month = from.Month, CreatedAt = DateTime.UtcNow };
+                _ = _context.TimekeepingSummaryEntities.Add(summary);
+            }
+
+            summary.CompanyId = employee.CompanyId;
+            summary.BranchId = employee.BranchId;
+            summary.OnTimeDays = records.Count(r => r.Status == AttendanceStatus.ON_TIME);
+            summary.LateDays = records.Count(r => r.Status == AttendanceStatus.LATE);
+            summary.EarlyDays = records.Count(r => r.Status == AttendanceStatus.EARLY);
+            summary.LeaveDays = records.Count(r => r.Status == AttendanceStatus.LEAVE);
+            summary.AbsentDays = records.Count(r => r.Status == AttendanceStatus.ABSENT);
+            summary.IncompleteDays = records.Count(r => r.Status == AttendanceStatus.INCOMPLETE);
+            summary.WorkingDays = summary.OnTimeDays + summary.LateDays + summary.EarlyDays;
+            summary.PaidLeaveDays = Math.Round(paidLeave, 2);
+            summary.UnpaidLeaveDays = Math.Round(unpaidLeave, 2);
+            summary.HolidayDays = holidayDays;
+            summary.PaidDays = Math.Round(workDays + paidLeave + holidayDays, 2);
+            summary.TotalWorkedMinutes = records.Sum(r => r.WorkedMinutes);
+            summary.TotalLateMinutes = records.Sum(r => r.LateMinutes);
+            summary.TotalEarlyMinutes = records.Sum(r => r.EarlyMinutes);
+            summary.TotalOtMinutes = records.Sum(r => r.OtMinutes);
+            summary.OtDayOffMinutes = records.Sum(r => r.OtDayOffMinutes);
+            summary.OtHolidayMinutes = records.Sum(r => r.OtHolidayMinutes);
+            summary.OtNightWeightedMinutes = records.Sum(r => r.OtNightWeightedMinutes);
+            summary.TotalNightMinutes = records.Sum(r => r.NightMinutes);
+            summary.UpdatedAt = DateTime.UtcNow;
+            _ = await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        /// <summary>Ngày làm việc đã qua mà không chấm vào thì ghi vắng hoặc nghỉ phép. Dòng nhân sự đã chỉnh tay thì giữ nguyên.</summary>
+        private TimekeepingEntity? MarkMissing(
+            TimekeepingEntity? record, EmployeeEntity employee, DateOnly date, bool wholeLeave, List<TimekeepingEntity> records)
+        {
+            AttendanceStatus missing = wholeLeave ? AttendanceStatus.LEAVE : AttendanceStatus.ABSENT;
+            if (record == null)
+            {
+                record = new TimekeepingEntity
+                {
+                    EmployeeId = employee.Id,
+                    CompanyId = employee.CompanyId,
+                    BranchId = employee.BranchId,
+                    WorkDate = date,
+                    Status = missing,
+                    CreatedAt = DateTime.UtcNow,
+                };
+                _ = _context.TimekeepingEntities.Add(record);
+                records.Add(record);
+            }
+            else if (!record.CheckInAt.HasValue && !record.CheckOutAt.HasValue && !record.IsManualAdjusted && record.Status != missing)
+            {
+                record.Status = missing;
+                record.UpdatedAt = DateTime.UtcNow;
+            }
+
+            return record;
         }
     }
 }

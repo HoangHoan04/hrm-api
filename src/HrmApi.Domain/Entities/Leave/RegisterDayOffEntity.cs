@@ -43,6 +43,13 @@ namespace HrmApi.Domain.Entities.Leave
         /// Tổng số ngày nghỉ phép (có thể là số nguyên hoặc số thập phân)
         /// </summary>
         public decimal TotalDays { get; set; }
+
+        /// <summary>Khung giờ nghỉ, chỉ có khi nghỉ theo giờ.</summary>
+        public TimeSpan? FromTime { get; set; }
+        public TimeSpan? ToTime { get; set; }
+
+        /// <summary>Số giờ nghỉ trong ca, đã trừ giờ nghỉ giữa ca.</summary>
+        public decimal? TotalHours { get; set; }
         /// <summary>
         /// Lý do nghỉ phép
         /// </summary>

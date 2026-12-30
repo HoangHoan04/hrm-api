@@ -80,6 +80,16 @@ namespace HrmApi.Domain.Entities.Timekeeping
         /// </summary>
         public int TotalNightMinutes { get; set; }
 
+        public int OtDayOffMinutes { get; set; }
+        public int OtHolidayMinutes { get; set; }
+        public decimal OtNightWeightedMinutes { get; set; }
+
+        /// <summary>Số ngày được trả lương: ngày đi làm, phép có lương và ngày lễ.</summary>
+        public decimal PaidDays { get; set; }
+        public decimal PaidLeaveDays { get; set; }
+        public decimal UnpaidLeaveDays { get; set; }
+        public decimal HolidayDays { get; set; }
+
         /// <summary>
         /// Navigation property tới nhân viên sở hữu tổng hợp công này (EmployeeEntity)
         /// </summary>

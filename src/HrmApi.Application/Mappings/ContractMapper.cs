@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.DTOs.Contract;
 using HrmApi.Domain.Entities.Contract;
 using HrmApi.Domain.Enums;
@@ -20,7 +21,7 @@ namespace HrmApi.Application.Mappings
             string? previousContractCode = null,
             int? notifyBeforeExpiryDays = null)
         {
-            DateTime today = DateTime.UtcNow.Date;
+            DateTime today = BusinessDateHelper.TodayUtc();
             int? daysUntilExpiry = entity.EndDate.HasValue
                 ? (int?)(entity.EndDate.Value.Date - today).TotalDays
                 : null;

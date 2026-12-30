@@ -13,11 +13,18 @@ namespace HrmApi.Application.Common.Helpers
             return DateOnly.FromDateTime(NowLocal);
         }
 
+        /// <summary>Hôm nay theo giờ Việt Nam, dạng DateTime để so với các cột ngày lưu 00:00 UTC.</summary>
+        public static DateTime TodayUtc()
+        {
+            return Today().ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        }
+
+        /// <param name="workDate">Ngày công theo giờ Việt Nam.</param>
+        /// <param name="timeOfDay">Từ 24 giờ trở lên là sang ngày hôm sau.</param>
         public static DateTime ToUtc(DateOnly workDate, TimeSpan timeOfDay)
         {
-            DateTime local = workDate.ToDateTime(TimeOnly.FromTimeSpan(timeOfDay));
-            DateTime unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
-            return TimeZoneInfo.ConvertTimeToUtc(unspecified, TimeZone);
+            DateTime local = workDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified).Add(timeOfDay);
+            return TimeZoneInfo.ConvertTimeToUtc(local, TimeZone);
         }
 
         private static TimeZoneInfo ResolveVietnamTimeZone()

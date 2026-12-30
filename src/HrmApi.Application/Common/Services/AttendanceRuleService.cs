@@ -1,6 +1,7 @@
 using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Domain.Entities.Employee;
+using HrmApi.Domain.Entities.Leave;
 using HrmApi.Domain.Entities.Organization;
 using HrmApi.Domain.Entities.Timekeeping;
 using HrmApi.Domain.Enums;
@@ -26,11 +27,32 @@ namespace HrmApi.Application.Common.Services
 
         public async Task<WorkWindowResult> ResolveWorkWindowAsync(EmployeeEntity employee, DateOnly workDate, CancellationToken cancellationToken = default)
         {
+            WorkWindowResult window = await ResolveShiftAsync(employee, workDate, cancellationToken);
+            List<RegisterDayOffEntity> leaves = await _context.RegisterDayOffEntities.AsNoTracking()
+                .Where(x => x.EmployeeId == employee.Id
+                    && !x.IsDeleted
+                    && x.Status == DayOffStatus.APPROVED
+                    && x.Session != LeaveSession.FULL
+                    && x.FromDate <= workDate
+                    && x.ToDate >= workDate)
+                .ToListAsync(cancellationToken);
+            foreach (RegisterDayOffEntity leave in leaves)
+            {
+                LeaveWindowHelper.Apply(window, leave);
+            }
+
+            return window;
+        }
+
+        public async Task<WorkWindowResult> ResolveShiftAsync(EmployeeEntity employee, DateOnly workDate, CancellationToken cancellationToken = default)
+        {
             WorkScheduledEmployeeEntity? schedule = await _context.WorkScheduledEmployeeEntities.AsNoTracking()
                 .Where(x => x.EmployeeId == employee.Id && x.WorkDate == workDate && !x.IsDeleted)
                 .FirstOrDefaultAsync(cancellationToken);
 
-            if (schedule != null)
+            // Lịch tự tạo từ đơn tăng ca có thể không gắn ca (nhân viên theo giờ của vị trí): dùng giờ mặc định
+            bool forced = schedule is { ShiftId: null, ShiftMasterId: null };
+            if (schedule != null && !forced)
             {
                 WorkWindowResult dayWindow = await ResolveFromDayScheduleAsync(schedule, employee, cancellationToken);
                 dayWindow.Source = AttendanceScheduleSource.DayOverride;
@@ -63,10 +85,10 @@ namespace HrmApi.Application.Common.Services
                     BranchId = pattern.BranchId ?? employee.BranchId,
                     IsOvernight = master.IsOvernight || master.EndTime < master.StartTime,
                     Source = AttendanceScheduleSource.WorkPattern,
-                    IsScheduledWorkDay = WorkPatternHelper.IsWorkDay(pattern, workDate),
+                    IsScheduledWorkDay = forced || WorkPatternHelper.IsWorkDay(pattern, workDate),
                 }, master);
 
-                return !patternWindow.IsScheduledWorkDay ? patternWindow : patternWindow;
+                return patternWindow;
             }
 
             if (employee.PositionId.HasValue)
@@ -91,7 +113,7 @@ namespace HrmApi.Application.Common.Services
                             BranchId = employee.BranchId,
                             IsOvernight = pm.HourWorkingEnd.Value < pm.HourWorkingStart.Value,
                             Source = AttendanceScheduleSource.Position,
-                            IsScheduledWorkDay = weekday,
+                            IsScheduledWorkDay = forced || weekday,
                         };
                     }
                 }
@@ -254,13 +276,88 @@ namespace HrmApi.Application.Common.Services
 
         public async Task<bool> HasApprovedLeaveAsync(Guid employeeId, DateOnly workDate, CancellationToken cancellationToken = default)
         {
-            return await _context.RegisterDayOffEntities.AsNoTracking()
-                .AnyAsync(x =>
+            var leaves = await _context.RegisterDayOffEntities.AsNoTracking()
+                .Where(x =>
                     x.EmployeeId == employeeId
                     && !x.IsDeleted
                     && x.Status == DayOffStatus.APPROVED
                     && x.FromDate <= workDate
-                    && x.ToDate >= workDate, cancellationToken);
+                    && x.ToDate >= workDate)
+                .Select(x => new { x.Session, x.TotalDays })
+                .ToListAsync(cancellationToken);
+            return leaves.Any(x => x.Session == LeaveSession.FULL) || leaves.Sum(x => x.TotalDays) >= LeaveWindowHelper.WholeDay;
+        }
+
+        public async Task<HashSet<DateOnly>> GetWorkDatesAsync(
+            EmployeeEntity employee, DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
+        {
+            DateOnly joined = DateOnly.FromDateTime(employee.JoinDate);
+            if (joined > from)
+            {
+                from = joined;
+            }
+
+            if (employee.ResignationDate.HasValue && DateOnly.FromDateTime(employee.ResignationDate.Value) < to)
+            {
+                to = DateOnly.FromDateTime(employee.ResignationDate.Value);
+            }
+
+            var schedules = await _context.WorkScheduledEmployeeEntities.AsNoTracking()
+                .Where(x => x.EmployeeId == employee.Id && !x.IsDeleted && x.WorkDate >= from && x.WorkDate <= to)
+                .Select(x => new { x.WorkDate, x.Note })
+                .ToListAsync(cancellationToken);
+            HashSet<DateOnly> dates = schedules
+                .Where(x => x.Note == null || !x.Note.StartsWith(AttendanceScheduleSource.OvertimeNote, StringComparison.Ordinal))
+                .Select(x => x.WorkDate)
+                .ToHashSet();
+
+            List<EmployeeWorkPatternEntity> patterns = await _context.EmployeeWorkPatternEntities.AsNoTracking()
+                .Where(x => x.EmployeeId == employee.Id
+                    && !x.IsDeleted
+                    && x.IsActive
+                    && x.PatternType == WorkPatternType.FIXED_WEEKLY
+                    && x.EffectiveFrom <= to
+                    && (x.EffectiveTo == null || x.EffectiveTo >= from))
+                .OrderByDescending(x => x.EffectiveFrom)
+                .ToListAsync(cancellationToken);
+            bool hasPositionHours = employee.PositionId.HasValue && await (
+                from p in _context.PositionEntities.AsNoTracking()
+                join m in _context.PositionMasterEntities.AsNoTracking() on p.PositionMasterId equals m.Id
+                where p.Id == employee.PositionId && !p.IsDeleted && !m.IsDeleted && m.HourWorkingStart != null && m.HourWorkingEnd != null
+                select m.Id).AnyAsync(cancellationToken);
+
+            for (DateOnly d = from; d <= to; d = d.AddDays(1))
+            {
+                EmployeeWorkPatternEntity? pattern = patterns.FirstOrDefault(x => WorkPatternHelper.IsEffectiveOn(x, d));
+                if (pattern != null
+                    ? WorkPatternHelper.IsWorkDay(pattern, d)
+                    : hasPositionHours && d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+                {
+                    _ = dates.Add(d);
+                }
+            }
+
+            return dates;
+        }
+
+        public async Task<(decimal Hours, decimal Days)> MeasureHourlyLeaveAsync(
+            EmployeeEntity employee, DateOnly workDate, TimeSpan from, TimeSpan to, CancellationToken cancellationToken = default)
+        {
+            WorkWindowResult window = await ResolveShiftAsync(employee, workDate, cancellationToken);
+            return window.IsScheduledWorkDay
+                ? LeaveWindowHelper.Measure(window, from, to)
+                : throw new BusinessException("Ngày này không phải ngày làm việc theo ca của bạn.");
+        }
+
+        public async Task RecomputeAsync(TimekeepingEntity record, CancellationToken cancellationToken = default)
+        {
+            EmployeeEntity employee = await ResolveEmployeeAsync(record.EmployeeId, cancellationToken);
+            WorkWindowResult window = await ResolveWorkWindowAsync(employee, record.WorkDate, cancellationToken);
+            AttendanceStandardResult standard = await ResolveStandardAsync(
+                record.BranchId ?? window.BranchId ?? employee.BranchId, employee.CompanyId, cancellationToken);
+            ComputeStatus(record, window, standard);
+            await FinalizeOtAndNightAsync(record, window, standard, cancellationToken);
+            record.UpdatedAt = DateTime.UtcNow;
         }
 
         public void ComputeStatus(TimekeepingEntity record, WorkWindowResult window, AttendanceStandardResult standard)
@@ -283,12 +380,7 @@ namespace HrmApi.Application.Common.Services
                 return;
             }
 
-            DateTime expectedStart = BusinessDateHelper.ToUtc(record.WorkDate, window.StartTime);
-            DateTime expectedEnd = BusinessDateHelper.ToUtc(record.WorkDate, window.EndTime);
-            if (window.IsOvernight || window.EndTime < window.StartTime)
-            {
-                expectedEnd = expectedEnd.AddDays(1);
-            }
+            (DateTime expectedStart, DateTime expectedEnd) = ShiftUtc(record.WorkDate, window);
 
             if (record.CheckInAt.HasValue)
             {
@@ -342,6 +434,9 @@ namespace HrmApi.Application.Common.Services
             AttendanceStandardResult standard,
             CancellationToken cancellationToken = default)
         {
+            record.OtDayOffMinutes = 0;
+            record.OtHolidayMinutes = 0;
+            record.OtNightWeightedMinutes = 0;
             if (record.Status == AttendanceStatus.LEAVE
                 || !record.CheckInAt.HasValue
                 || !record.CheckOutAt.HasValue)
@@ -368,7 +463,7 @@ namespace HrmApi.Application.Common.Services
                     && x.Status == OvertimeRequestStatus.Approved)
                 .ToListAsync(cancellationToken);
 
-            int otTotal = 0;
+            int otTotal = 0, otNight = 0;
             foreach (OvertimeRequestEntity? ot in approvedOt)
             {
                 DateTime otStart = BusinessDateHelper.ToUtc(record.WorkDate, ot.FromTime);
@@ -386,31 +481,66 @@ namespace HrmApi.Application.Common.Services
                 }
 
                 otTotal += overlap;
+                int night = NightMinutes(record.WorkDate, inAt > otStart ? inAt : otStart, outAt < otEnd ? outAt : otEnd, standard);
+                night = Math.Min(night, overlap);
+                otNight += night;
+                if (ot.OtType == OvertimeType.Holiday)
+                {
+                    record.OtHolidayMinutes += overlap;
+                    record.OtNightWeightedMinutes += night * 3m;
+                }
+                else if (ot.OtType == OvertimeType.DayOff)
+                {
+                    record.OtDayOffMinutes += overlap;
+                    record.OtNightWeightedMinutes += night * 2m;
+                }
+                else
+                {
+                    // Ngày thường: đã làm thêm ban ngày trước đó thì phần đêm tính trên 150%, không thì trên 100%
+                    record.OtNightWeightedMinutes += night * (overlap > night ? 1.5m : 1m);
+                }
             }
 
             record.OtMinutes = Math.Max(0, otTotal);
 
-            DateTime nightStart = BusinessDateHelper.ToUtc(record.WorkDate, standard.NightStartTime);
-            DateTime nightEnd = BusinessDateHelper.ToUtc(record.WorkDate, standard.NightEndTime);
-            if (nightEnd <= nightStart)
+            // Giờ đêm được trả thêm: phần trong ca (trừ nghỉ giữa ca) và phần tăng ca đã duyệt
+            int shiftNight = 0;
+            if (approvedOt.All(x => x.OtType is not (OvertimeType.DayOff or OvertimeType.Holiday)))
             {
-                nightEnd = nightEnd.AddDays(1);
-            }
-
-            int night = OverlapMinutes(inAt, outAt, nightStart, nightEnd);
-            if (window.IsOvernight || window.EndTime < window.StartTime)
-            {
-                DateTime prevNightStart = BusinessDateHelper.ToUtc(record.WorkDate.AddDays(-1), standard.NightStartTime);
-                DateTime prevNightEnd = BusinessDateHelper.ToUtc(record.WorkDate, standard.NightEndTime);
-                if (prevNightEnd <= prevNightStart)
+                (DateTime shiftStart, DateTime shiftEnd) = ShiftUtc(record.WorkDate, window);
+                DateTime from = inAt > shiftStart ? inAt : shiftStart;
+                DateTime to = outAt < shiftEnd ? outAt : shiftEnd;
+                shiftNight = NightMinutes(record.WorkDate, from, to, standard);
+                if (shiftNight > 0 && window.BreakStartTime.HasValue && window.BreakEndTime.HasValue)
                 {
-                    prevNightEnd = prevNightEnd.AddDays(1);
+                    DateTime breakStart = BusinessDateHelper.ToUtc(record.WorkDate, LeaveWindowHelper.Offset(window, window.BreakStartTime.Value));
+                    DateTime breakEnd = BusinessDateHelper.ToUtc(record.WorkDate, LeaveWindowHelper.Offset(window, window.BreakEndTime.Value));
+                    shiftNight -= NightMinutes(record.WorkDate, from > breakStart ? from : breakStart, to < breakEnd ? to : breakEnd, standard);
                 }
-
-                night += OverlapMinutes(inAt, outAt, prevNightStart, prevNightEnd);
             }
 
-            record.NightMinutes = Math.Max(0, night);
+            record.NightMinutes = Math.Max(0, shiftNight + otNight);
+        }
+
+        private static (DateTime Start, DateTime End) ShiftUtc(DateOnly workDate, WorkWindowResult window)
+        {
+            DateTime start = BusinessDateHelper.ToUtc(workDate, window.StartTime);
+            DateTime end = BusinessDateHelper.ToUtc(workDate, window.EndTime);
+            return (start, window.IsOvernight || window.EndTime < window.StartTime ? end.AddDays(1) : end);
+        }
+
+        /// <summary>Số phút của khoảng thời gian rơi vào ba đêm quanh ngày công (đêm trước, đêm nay, đêm sau).</summary>
+        private static int NightMinutes(DateOnly workDate, DateTime from, DateTime to, AttendanceStandardResult standard)
+        {
+            int total = 0;
+            for (int day = -1; day <= 1; day++)
+            {
+                DateTime start = BusinessDateHelper.ToUtc(workDate.AddDays(day), standard.NightStartTime);
+                DateTime end = BusinessDateHelper.ToUtc(workDate.AddDays(day), standard.NightEndTime);
+                total += OverlapMinutes(from, to, start, end <= start ? end.AddDays(1) : end);
+            }
+
+            return total;
         }
 
         private static int OverlapMinutes(DateTime aStart, DateTime aEnd, DateTime bStart, DateTime bEnd)

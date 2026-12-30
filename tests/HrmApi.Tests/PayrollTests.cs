@@ -37,7 +37,7 @@ public sealed class PayrollTests(ApiFactory api)
                     BhtnEmployeeRate = 1,
                 },
                 new EmployeeSalaryHistoryEntity { EmployeeId = employee.Id, NewBasicSalary = basicSalary, EffectiveDate = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc) },
-                new TimekeepingSummaryEntity { EmployeeId = employee.Id, CompanyId = company.Id, BranchId = branch.Id, Year = year, Month = month, WorkingDays = 26 });
+                new TimekeepingSummaryEntity { EmployeeId = employee.Id, CompanyId = company.Id, BranchId = branch.Id, Year = year, Month = month, WorkingDays = 26, PaidDays = 26 });
             await db.SaveChangesAsync();
             return company.Id;
         });

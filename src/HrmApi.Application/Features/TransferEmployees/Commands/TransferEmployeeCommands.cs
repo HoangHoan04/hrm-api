@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.DTOs.TransferEmployee;
 using HrmApi.Application.Mappings;
@@ -539,7 +540,7 @@ namespace HrmApi.Application.Features.TransferEmployees.Commands
                 throw new BusinessException("Chỉ áp dụng đơn đã được duyệt.");
             }
 
-            if (!request.Force && entity.EffectiveDate.Date > DateTime.UtcNow.Date)
+            if (!request.Force && entity.EffectiveDate.Date > BusinessDateHelper.TodayUtc())
             {
                 throw new BusinessException("Chưa đến ngày hiệu lực. Bật Force nếu muốn áp dụng sớm.");
             }
@@ -583,7 +584,7 @@ namespace HrmApi.Application.Features.TransferEmployees.Commands
             employee.UpdatedAt = DateTime.UtcNow;
 
             entity.Status = TransferStatus.Applied;
-            entity.ActualEndDate = entity.TransferType == TransferType.Secondment ? null : DateTime.UtcNow.Date;
+            entity.ActualEndDate = entity.TransferType == TransferType.Secondment ? null : BusinessDateHelper.TodayUtc();
             entity.UpdatedAt = DateTime.UtcNow;
 
             _ = await _context.SaveChangesAsync(cancellationToken);

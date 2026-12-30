@@ -1502,8 +1502,17 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AllocatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<decimal>("AllocatedDays")
                         .HasColumnType("numeric");
+
+                    b.Property<decimal>("CarriedDays")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateOnly?>("CarryExpiresOn")
+                        .HasColumnType("date");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1524,6 +1533,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.Property<decimal>("RemainingDays")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("SeniorityDays")
                         .HasColumnType("numeric");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -1555,6 +1567,18 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AllowHourly")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AutoAllocate")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("CarryOverExpiryMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("CarryOverMaxDays")
+                        .HasColumnType("numeric");
 
                     b.Property<string>("Code")
                         .IsRequired()
@@ -1597,8 +1621,14 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("ProrateFirstYear")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("RequireAttachment")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("SeniorityStepYears")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1712,6 +1742,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("FromDate")
                         .HasColumnType("date");
 
+                    b.Property<TimeSpan?>("FromTime")
+                        .HasColumnType("interval");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
@@ -1731,7 +1764,13 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("ToDate")
                         .HasColumnType("date");
 
+                    b.Property<TimeSpan?>("ToTime")
+                        .HasColumnType("interval");
+
                     b.Property<decimal>("TotalDays")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal?>("TotalHours")
                         .HasColumnType("numeric");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -5756,8 +5795,17 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<string>("Note")
                         .HasColumnType("text");
 
+                    b.Property<int>("OtDayOffMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("OtHolidayMinutes")
+                        .HasColumnType("integer");
+
                     b.Property<int>("OtMinutes")
                         .HasColumnType("integer");
+
+                    b.Property<decimal>("OtNightWeightedMinutes")
+                        .HasColumnType("numeric");
 
                     b.Property<Guid?>("ShiftId")
                         .HasColumnType("uuid");
@@ -5827,6 +5875,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("HolidayDays")
+                        .HasColumnType("numeric");
+
                     b.Property<int>("IncompleteDays")
                         .HasColumnType("integer");
 
@@ -5845,6 +5896,21 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<int>("OnTimeDays")
                         .HasColumnType("integer");
 
+                    b.Property<int>("OtDayOffMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("OtHolidayMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("OtNightWeightedMinutes")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("PaidDays")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("PaidLeaveDays")
+                        .HasColumnType("numeric");
+
                     b.Property<int>("TotalEarlyMinutes")
                         .HasColumnType("integer");
 
@@ -5859,6 +5925,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("TotalWorkedMinutes")
                         .HasColumnType("integer");
+
+                    b.Property<decimal>("UnpaidLeaveDays")
+                        .HasColumnType("numeric");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

@@ -30,6 +30,18 @@ namespace HrmApi.Application.Common.Helpers
             }
 
             int breakMinutes = ResolveBreakOverlapMinutes(workDate, inAt, outAt, window);
+            foreach ((TimeSpan from, TimeSpan to) in window.LeaveBreaks)
+            {
+                DateTime start = BusinessDateHelper.ToUtc(workDate, from);
+                DateTime end = BusinessDateHelper.ToUtc(workDate, to);
+                DateTime overlapStart = inAt > start ? inAt : start;
+                DateTime overlapEnd = outAt < end ? outAt : end;
+                if (overlapEnd > overlapStart)
+                {
+                    breakMinutes += (int)Math.Floor((overlapEnd - overlapStart).TotalMinutes);
+                }
+            }
+
             return Math.Max(0, grossMinutes - Math.Max(0, breakMinutes));
         }
 

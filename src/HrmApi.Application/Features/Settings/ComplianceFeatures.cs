@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.DTOs.Settings;
 using HrmApi.Domain.Enums;
@@ -19,7 +20,7 @@ namespace HrmApi.Application.Features.Settings
         public async Task<ComplianceSummaryDto> Handle(GetComplianceSummaryQuery request, CancellationToken cancellationToken)
         {
             int withinDays = request.WithinDays is > 0 ? request.WithinDays.Value : 30;
-            DateTime today = DateTime.UtcNow.Date;
+            DateTime today = BusinessDateHelper.TodayUtc();
             DateTime maxDate = today.AddDays(withinDays);
 
             IQueryable<Domain.Entities.Contract.ContractEntity> contracts = _context.ContractEntities.AsNoTracking()

@@ -59,6 +59,23 @@ namespace HrmApi.Domain.Entities.Leave
         /// </summary>
         public bool IsActive { get; set; } = true;
 
+        public bool AllowHourly { get; set; } = true;
+
+        /// <summary>Đầu năm tự cấp quỹ cho nhân viên theo các quy tắc bên dưới.</summary>
+        public bool AutoAllocate { get; set; }
+
+        /// <summary>Đủ mỗi chừng này năm làm việc thì thêm một ngày phép. 0 là không cộng.</summary>
+        public int SeniorityStepYears { get; set; }
+
+        /// <summary>Năm vào làm chưa đủ 12 tháng thì cấp theo tỷ lệ số tháng.</summary>
+        public bool ProrateFirstYear { get; set; } = true;
+
+        /// <summary>Số ngày phép dư tối đa được chuyển sang năm sau. 0 là không chuyển.</summary>
+        public decimal CarryOverMaxDays { get; set; }
+
+        /// <summary>Phép chuyển sang dùng đến hết tháng này. Để trống là dùng cả năm.</summary>
+        public int? CarryOverExpiryMonth { get; set; }
+
         /// <summary>
         /// Navigation property tới công ty sở hữu cấu hình ngày phép này (CompanyEntity)
         /// </summary>

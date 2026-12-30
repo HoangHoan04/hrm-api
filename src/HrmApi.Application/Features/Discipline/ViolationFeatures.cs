@@ -162,7 +162,7 @@ namespace HrmApi.Application.Features.Discipline
                 Description = request.Description,
                 Decision = request.Decision,
                 PenaltyType = string.IsNullOrWhiteSpace(request.PenaltyType) ? PenaltyType.Warning : request.PenaltyType.Trim().ToUpperInvariant(),
-                Status = string.IsNullOrWhiteSpace(request.Status) ? ViolationStatus.Draft : request.Status.Trim().ToUpperInvariant(),
+                Status = ViolationStatus.Draft,
                 Note = request.Note,
                 CreatedAt = DateTime.UtcNow,
                 CreatedBy = _currentUser.UserId ?? Guid.Empty,
@@ -263,7 +263,6 @@ namespace HrmApi.Application.Features.Discipline
             entity.Description = request.Description;
             entity.Decision = request.Decision;
             entity.PenaltyType = string.IsNullOrWhiteSpace(request.PenaltyType) ? entity.PenaltyType : request.PenaltyType.Trim().ToUpperInvariant();
-            entity.Status = string.IsNullOrWhiteSpace(request.Status) ? entity.Status : request.Status.Trim().ToUpperInvariant();
             entity.Note = request.Note;
             entity.UpdatedAt = DateTime.UtcNow;
             entity.UpdatedBy = _currentUser.UserId;

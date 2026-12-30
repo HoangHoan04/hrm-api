@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.DTOs.Employee;
 using HrmApi.Application.Mappings;
@@ -76,7 +77,7 @@ namespace HrmApi.Application.Features.Employees.Commands
 
             if (status is EmployeeWorkStatus.Resigned or EmployeeWorkStatus.Retired)
             {
-                employee.ResignationDate = request.ResignationDate ?? DateTime.UtcNow.Date;
+                employee.ResignationDate = request.ResignationDate ?? BusinessDateHelper.TodayUtc();
                 employee.ResignationReason = string.IsNullOrWhiteSpace(request.ResignationReason)
                     ? employee.ResignationReason
                     : request.ResignationReason.Trim();
@@ -357,7 +358,7 @@ namespace HrmApi.Application.Features.Employees.Commands
             CancellationToken cancellationToken)
         {
             int days = request.DaysAhead < 0 ? 0 : request.DaysAhead;
-            DateTime today = DateTime.UtcNow.Date;
+            DateTime today = BusinessDateHelper.TodayUtc();
             DateTime until = today.AddDays(days);
 
             var query =

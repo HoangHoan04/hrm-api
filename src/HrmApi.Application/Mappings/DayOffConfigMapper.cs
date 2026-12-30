@@ -22,6 +22,12 @@ namespace HrmApi.Application.Mappings
                 MaxDaysPerRequest = entity.MaxDaysPerRequest,
                 MinNoticeDays = entity.MinNoticeDays,
                 IsActive = entity.IsActive,
+                AllowHourly = entity.AllowHourly,
+                AutoAllocate = entity.AutoAllocate,
+                SeniorityStepYears = entity.SeniorityStepYears,
+                ProrateFirstYear = entity.ProrateFirstYear,
+                CarryOverMaxDays = entity.CarryOverMaxDays,
+                CarryOverExpiryMonth = entity.CarryOverExpiryMonth,
                 CreatedBy = entity.CreatedBy,
                 CreatedAt = entity.CreatedAt,
                 UpdatedBy = entity.UpdatedBy,
@@ -75,6 +81,17 @@ namespace HrmApi.Application.Mappings
             {
                 entity.IsActive = fields.IsActive.Value;
             }
+
+            entity.AllowHourly = fields.AllowHourly ?? entity.AllowHourly;
+            entity.AutoAllocate = fields.AutoAllocate ?? entity.AutoAllocate;
+            entity.SeniorityStepYears = fields.SeniorityStepYears ?? entity.SeniorityStepYears;
+            entity.ProrateFirstYear = fields.ProrateFirstYear ?? entity.ProrateFirstYear;
+            entity.CarryOverMaxDays = fields.CarryOverMaxDays ?? entity.CarryOverMaxDays;
+            if (fields.CarryOverExpiryMonth.HasValue)
+            {
+                // 0 là dùng cả năm
+                entity.CarryOverExpiryMonth = fields.CarryOverExpiryMonth is >= 1 and <= 12 ? fields.CarryOverExpiryMonth : null;
+            }
         }
 
         public static object ToLogObject(DayOffConfigEntity entity)
@@ -91,7 +108,13 @@ namespace HrmApi.Application.Mappings
                 entity.RequireAttachment,
                 entity.MaxDaysPerRequest,
                 entity.MinNoticeDays,
-                entity.IsActive
+                entity.IsActive,
+                entity.AllowHourly,
+                entity.AutoAllocate,
+                entity.SeniorityStepYears,
+                entity.ProrateFirstYear,
+                entity.CarryOverMaxDays,
+                entity.CarryOverExpiryMonth
             };
         }
     }
@@ -109,5 +132,11 @@ namespace HrmApi.Application.Mappings
         public decimal? MaxDaysPerRequest { get; set; }
         public int? MinNoticeDays { get; set; }
         public bool? IsActive { get; set; }
+        public bool? AllowHourly { get; set; }
+        public bool? AutoAllocate { get; set; }
+        public int? SeniorityStepYears { get; set; }
+        public bool? ProrateFirstYear { get; set; }
+        public decimal? CarryOverMaxDays { get; set; }
+        public int? CarryOverExpiryMonth { get; set; }
     }
 }

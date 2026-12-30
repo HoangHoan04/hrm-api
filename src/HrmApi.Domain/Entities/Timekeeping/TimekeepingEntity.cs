@@ -90,6 +90,15 @@ namespace HrmApi.Domain.Entities.Timekeeping
         /// </summary>
         public int OtMinutes { get; set; }
 
+        /// <summary>Phần của OtMinutes làm vào ngày nghỉ hằng tuần.</summary>
+        public int OtDayOffMinutes { get; set; }
+
+        /// <summary>Phần của OtMinutes làm vào ngày lễ.</summary>
+        public int OtHolidayMinutes { get; set; }
+
+        /// <summary>Phút làm thêm ban đêm đã nhân hệ số ban ngày của ngày đó, để tính thêm 20%.</summary>
+        public decimal OtNightWeightedMinutes { get; set; }
+
         /// <summary>
         /// Số phút làm đêm (giao với khung NightStart–NightEnd của chuẩn CC)
         /// </summary>

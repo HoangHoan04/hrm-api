@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.DTOs.Home;
 using HrmApi.Domain.Enums;
@@ -23,7 +24,7 @@ namespace HrmApi.Application.Features.Home
 
         public async Task<HomeDashboardDto> Handle(GetHomeDashboardQuery request, CancellationToken cancellationToken)
         {
-            DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+            DateOnly today = BusinessDateHelper.Today();
             DateOnly toDate = request.ToDate ?? today;
             DateOnly fromDate = request.FromDate ?? new DateOnly(toDate.Year, toDate.Month, 1);
             if (fromDate > toDate)

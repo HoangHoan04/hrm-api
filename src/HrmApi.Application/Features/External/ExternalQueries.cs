@@ -15,7 +15,7 @@ public sealed record ExternalUnitDto(Guid Id, string Code, string Name, Guid? Pa
 
 public sealed record ExternalTimekeepingSummaryDto(
     Guid EmployeeId, string EmployeeCode, int Year, int Month, int WorkingDays, int LeaveDays, int AbsentDays, int LateDays,
-    int TotalWorkedMinutes, int TotalOtMinutes, int TotalNightMinutes);
+    int TotalWorkedMinutes, int TotalOtMinutes, int TotalNightMinutes, decimal PaidDays);
 
 /// <summary>
 /// Dữ liệu cho hệ thống ngoài gọi bằng khóa API. Khóa gắn công ty chỉ thấy công ty đó.
@@ -78,7 +78,7 @@ public sealed class ExternalQueries(IApplicationDbContext context, ICurrentUserS
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(x => new ExternalTimekeepingSummaryDto(
                 x.EmployeeId, x.Employee!.Code, x.Year, x.Month, x.WorkingDays, x.LeaveDays, x.AbsentDays, x.LateDays,
-                x.TotalWorkedMinutes, x.TotalOtMinutes, x.TotalNightMinutes))
+                x.TotalWorkedMinutes, x.TotalOtMinutes, x.TotalNightMinutes, x.PaidDays))
             .ToListAsync(ct);
         return new PagedResult<ExternalTimekeepingSummaryDto>(rows, total, page, pageSize);
     }

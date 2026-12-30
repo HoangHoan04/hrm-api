@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Mappings;
 using HrmApi.Domain.Entities.Employee;
@@ -94,7 +95,8 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 CreatedAt = DateTime.UtcNow,
             };
 
-            List<SalaryLineItemEntity> lines = BuildLineItems(request, config, entity);
+            List<SalaryLineItemEntity> lines = BuildLineItems(
+                request, config, entity, await GetWageRegionAsync(_context, entity.BranchId, cancellationToken));
             entity.LineItems = lines;
             SalaryMapper.RecalculateTotals(entity);
 
@@ -112,10 +114,19 @@ namespace HrmApi.Application.Features.Salaries.Commands
             return entity.Id;
         }
 
+        internal static async Task<int?> GetWageRegionAsync(IApplicationDbContext context, Guid? branchId, CancellationToken cancellationToken)
+        {
+            return branchId.HasValue
+                ? await context.BranchEntities.AsNoTracking()
+                    .Where(x => x.Id == branchId).Select(x => x.MinimumWageRegion).FirstOrDefaultAsync(cancellationToken)
+                : null;
+        }
+
         internal static List<SalaryLineItemEntity> BuildLineItems(
             SalaryCommandFields request,
             SalaryConfigEntity? config,
-            SalaryEntity entity)
+            SalaryEntity entity,
+            int? wageRegion)
         {
             List<SalaryLineItemEntity> lines = [];
             if (request.LineItems is { Count: > 0 })
@@ -163,14 +174,16 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     ?? 0;
                 if (insuranceBase > 0)
                 {
-                    void AddDeduction(string code, string name, decimal rate, int order)
+                    decimal socialBase = Math.Min(insuranceBase, VietnamInsuranceCap.SocialAndHealth(entity.Year, entity.Month));
+                    decimal unemploymentBase = Math.Min(insuranceBase, VietnamInsuranceCap.Unemployment(entity.Year, entity.Month, wageRegion));
+                    void AddDeduction(string code, string name, decimal salaryBase, decimal rate, int order)
                     {
                         if (lines.Any(x => x.ItemCode == code))
                         {
                             return;
                         }
 
-                        decimal amount = Math.Round(insuranceBase * rate / 100m, 0, MidpointRounding.AwayFromZero);
+                        decimal amount = Math.Round(salaryBase * rate / 100m, 0, MidpointRounding.AwayFromZero);
                         if (amount <= 0)
                         {
                             return;
@@ -188,9 +201,9 @@ namespace HrmApi.Application.Features.Salaries.Commands
                         });
                     }
 
-                    AddDeduction(SalaryItemCode.Bhxh, "BHXH", config.BhxhEmployeeRate, 100);
-                    AddDeduction(SalaryItemCode.Bhyt, "BHYT", config.BhytEmployeeRate, 101);
-                    AddDeduction(SalaryItemCode.Bhtn, "BHTN", config.BhtnEmployeeRate, 102);
+                    AddDeduction(SalaryItemCode.Bhxh, "BHXH", socialBase, config.BhxhEmployeeRate, 100);
+                    AddDeduction(SalaryItemCode.Bhyt, "BHYT", socialBase, config.BhytEmployeeRate, 101);
+                    AddDeduction(SalaryItemCode.Bhtn, "BHTN", unemploymentBase, config.BhtnEmployeeRate, 102);
                     entity.InsuranceSalary = insuranceBase;
                 }
             }
@@ -291,7 +304,8 @@ namespace HrmApi.Application.Features.Salaries.Commands
                         .FirstOrDefaultAsync(x => x.Id == entity.SalaryConfigId, cancellationToken);
                 }
 
-                List<SalaryLineItemEntity> lines = CreateSalaryCommandHandler.BuildLineItems(request, config, entity);
+                List<SalaryLineItemEntity> lines = CreateSalaryCommandHandler.BuildLineItems(
+                    request, config, entity, await CreateSalaryCommandHandler.GetWageRegionAsync(_context, entity.BranchId, cancellationToken));
                 foreach (SalaryLineItemEntity line in lines)
                 {
                     line.SalaryId = entity.Id;
@@ -326,16 +340,22 @@ namespace HrmApi.Application.Features.Salaries.Commands
     {
         private readonly IApplicationDbContext _context;
         private readonly IActionLogService _actionLog;
+        private readonly INotificationService _notifications;
+        private readonly ICurrentUserService _currentUser;
 
-        public ApproveSalaryCommandHandler(IApplicationDbContext context, IActionLogService actionLog)
+        public ApproveSalaryCommandHandler(
+            IApplicationDbContext context, IActionLogService actionLog, INotificationService notifications, ICurrentUserService currentUser)
         {
             _context = context;
             _actionLog = actionLog;
+            _notifications = notifications;
+            _currentUser = currentUser;
         }
 
         public async Task<bool> Handle(ApproveSalaryCommand request, CancellationToken cancellationToken)
         {
             SalaryEntity? entity = await _context.SalaryEntities
+                .Include(x => x.LineItems)
                 .FirstOrDefaultAsync(x => x.Id == request.Id && !x.IsDeleted, cancellationToken);
             if (entity == null)
             {
@@ -352,6 +372,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
             entity.ApprovedDate = DateTime.UtcNow;
             entity.ApprovedBy = string.IsNullOrWhiteSpace(request.ApprovedBy) ? null : request.ApprovedBy.Trim();
             entity.UpdatedAt = DateTime.UtcNow;
+            await SalaryApproval.ApplySlipsAsync(_context, [entity], cancellationToken);
             _ = await _context.SaveChangesAsync(cancellationToken);
 
             await _actionLog.LogActionAsync(
@@ -361,6 +382,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 oldValue,
                 SalaryMapper.ToLogObject(entity),
                 $"Duyệt phiếu lương {entity.PeriodCode}");
+            await SalaryApproval.NotifyAsync(_context, _notifications, [entity], _currentUser.UserId, cancellationToken);
             return true;
         }
     }
@@ -399,7 +421,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
 
             object oldValue = SalaryMapper.ToLogObject(entity);
             entity.Status = SalaryStatus.Paid;
-            entity.PaidDate = request.PaidDate ?? DateTime.UtcNow.Date;
+            entity.PaidDate = request.PaidDate ?? BusinessDateHelper.TodayUtc();
             entity.PayDate ??= entity.PaidDate;
             if (!string.IsNullOrWhiteSpace(request.PayslipFileUrl))
             {

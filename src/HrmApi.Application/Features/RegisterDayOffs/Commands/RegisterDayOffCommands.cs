@@ -15,6 +15,10 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
         public DateOnly FromDate { get; set; }
         public DateOnly ToDate { get; set; }
         public LeaveSession Session { get; set; } = LeaveSession.FULL;
+
+        /// <summary>Khung giờ nghỉ khi Session = HOURS.</summary>
+        public TimeSpan? FromTime { get; set; }
+        public TimeSpan? ToTime { get; set; }
         public string? Reason { get; set; }
         public string? AttachmentUrl { get; set; }
     }
@@ -25,13 +29,16 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
         private readonly ICurrentUserService _currentUser;
         private readonly IWorkflowEngine _workflow;
         private readonly INotificationService _notificationService;
+        private readonly IAttendanceRuleService _rules;
 
         public CreateRegisterDayOffCommandHandler(
             IApplicationDbContext context,
             ICurrentUserService currentUser,
             IWorkflowEngine workflow,
-            INotificationService notificationService)
+            INotificationService notificationService,
+            IAttendanceRuleService rules)
         {
+            _rules = rules;
             _context = context;
             _currentUser = currentUser;
             _workflow = workflow;
@@ -58,9 +65,14 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
                 throw new BusinessException("Ngày kết thúc phải >= ngày bắt đầu.");
             }
 
-            if (request.Session is LeaveSession.AM or LeaveSession.PM && request.FromDate != request.ToDate)
+            if (request.Session != LeaveSession.FULL && request.FromDate != request.ToDate)
             {
-                throw new BusinessException("Nghỉ nửa ngày (AM/PM) chỉ áp dụng khi Từ ngày = Đến ngày.");
+                throw new BusinessException("Nghỉ nửa ngày hoặc theo giờ chỉ áp dụng khi Từ ngày = Đến ngày.");
+            }
+
+            if (request.Session == LeaveSession.HOURS && (!request.FromTime.HasValue || !request.ToTime.HasValue))
+            {
+                throw new BusinessException("Vui lòng chọn giờ bắt đầu và giờ kết thúc nghỉ.");
             }
 
             if (string.IsNullOrWhiteSpace(request.Reason))
@@ -79,6 +91,16 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
                     .ThenBy(x => x.CreatedAt)
                     .FirstOrDefaultAsync(cancellationToken)
                     ?? throw new BusinessException("Chưa cấu hình loại nghỉ. Vui lòng chọn DayOffConfig.");
+            if (request.Session == LeaveSession.HOURS && !config.AllowHourly)
+            {
+                throw new BusinessException("Loại nghỉ này không cho nghỉ theo giờ.");
+            }
+
+            if (config.DeductBalance && request.FromDate.Year != request.ToDate.Year)
+            {
+                throw new BusinessException("Đơn vắt qua hai năm trừ vào hai quỹ phép khác nhau. Vui lòng tách thành hai đơn, mỗi năm một đơn.");
+            }
+
             if (config.RequireAttachment && string.IsNullOrWhiteSpace(request.AttachmentUrl))
             {
                 throw new BusinessException("Loại nghỉ này bắt buộc đính kèm giấy tờ.");
@@ -102,25 +124,34 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
                 throw new BusinessException("Khoảng ngày chọn không có ngày làm việc (cuối tuần/ngày lễ).");
             }
 
+            decimal? totalHours = null;
+            if (request.Session == LeaveSession.HOURS)
+            {
+                (decimal hours, decimal days) = await _rules.MeasureHourlyLeaveAsync(
+                    employee, request.FromDate, request.FromTime!.Value, request.ToTime!.Value, cancellationToken);
+                totalHours = hours;
+                totalDays = Math.Min(totalDays, days);
+            }
+
             if (config.MaxDaysPerRequest.HasValue && totalDays > config.MaxDaysPerRequest.Value)
             {
                 throw new BusinessException($"Vượt số ngày tối đa mỗi đơn ({config.MaxDaysPerRequest:0.##}).");
             }
 
-            bool overlap = await _context.RegisterDayOffEntities.AsNoTracking()
-                .AnyAsync(x =>
+            List<RegisterDayOffEntity> others = await _context.RegisterDayOffEntities.AsNoTracking()
+                .Where(x =>
                     x.EmployeeId == employeeId &&
                     !x.IsDeleted &&
                     (x.Status == DayOffStatus.PENDING || x.Status == DayOffStatus.APPROVED) &&
                     x.FromDate <= request.ToDate &&
-                    x.ToDate >= request.FromDate, cancellationToken);
-            if (overlap)
+                    x.ToDate >= request.FromDate)
+                .ToListAsync(cancellationToken);
+            if (await OverlapsAsync(employee, request, others, cancellationToken))
             {
                 throw new BusinessException("Khoảng ngày nghỉ bị trùng với đơn khác đang chờ/đã duyệt.");
             }
 
-            await LeaveBalanceHelper.EnsureBalanceAsync(
-                _context, employeeId, employee.CompanyId, config, totalDays, request.FromDate.Year, cancellationToken);
+            await LeaveBalanceHelper.EnsureBalanceAsync(_context, employeeId, config, totalDays, request.FromDate, cancellationToken);
 
             Guid? requestedApproverId = await LeaveApproverResolver.ResolveAsync(_context, employeeId, cancellationToken);
 
@@ -134,6 +165,9 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
                 ToDate = request.ToDate,
                 Session = request.Session,
                 TotalDays = totalDays,
+                FromTime = request.Session == LeaveSession.HOURS ? request.FromTime : null,
+                ToTime = request.Session == LeaveSession.HOURS ? request.ToTime : null,
+                TotalHours = totalHours,
                 Reason = request.Reason.Trim(),
                 AttachmentUrl = string.IsNullOrWhiteSpace(request.AttachmentUrl) ? null : request.AttachmentUrl.Trim(),
                 Status = DayOffStatus.PENDING,
@@ -151,7 +185,7 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
             _ = await _notificationService.NotifyAdminsAndApproverAsync(
                 approverEmployeeId: requestedApproverId,
                 title: "Đơn xin nghỉ phép mới",
-                content: $"Nhân viên {employee.FullName ?? employee.Code} vừa gửi đơn xin nghỉ phép ({request.FromDate:dd/MM/yyyy} - {request.ToDate:dd/MM/yyyy}, {totalDays:0.##} ngày).",
+                content: $"Nhân viên {employee.FullName ?? employee.Code} vừa gửi đơn xin nghỉ phép ({LeaveText.Describe(entity)}).",
                 type: NotificationType.Leave,
                 severity: NotificationSeverity.Info,
                 targetUrl: "/operate-manager/leave-manager",
@@ -162,6 +196,53 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
                 cancellationToken: cancellationToken);
 
             return entity.Id;
+        }
+
+        /// <summary>Hai đơn một phần ngày trong cùng ngày chỉ trùng khi khung giờ chồng lên nhau.</summary>
+        private async Task<bool> OverlapsAsync(
+            Domain.Entities.Employee.EmployeeEntity employee,
+            CreateRegisterDayOffCommand request,
+            List<RegisterDayOffEntity> others,
+            CancellationToken cancellationToken)
+        {
+            if (others.Count == 0)
+            {
+                return false;
+            }
+
+            if (request.Session == LeaveSession.FULL || others.Any(x => x.Session == LeaveSession.FULL))
+            {
+                return true;
+            }
+
+            if (request.Session is LeaveSession.AM or LeaveSession.PM
+                && others.All(x => x.Session is LeaveSession.AM or LeaveSession.PM))
+            {
+                return others.Any(x => x.Session == request.Session);
+            }
+
+            WorkWindowResult shift = await _rules.ResolveShiftAsync(employee, request.FromDate, cancellationToken);
+            (TimeSpan from, TimeSpan to) = LeaveWindowHelper.Range(shift, request.Session, request.FromTime, request.ToTime);
+            return others.Any(x =>
+            {
+                (TimeSpan otherFrom, TimeSpan otherTo) = LeaveWindowHelper.Range(shift, x.Session, x.FromTime, x.ToTime);
+                return from < otherTo && otherFrom < to;
+            });
+        }
+    }
+
+    internal static class LeaveText
+    {
+        /// <summary>Mô tả thời gian nghỉ để ghi trong thông báo.</summary>
+        public static string Describe(RegisterDayOffEntity leave)
+        {
+            return leave.Session switch
+            {
+                LeaveSession.HOURS => $"{leave.FromTime:hh\\:mm} đến {leave.ToTime:hh\\:mm} ngày {leave.FromDate:dd/MM/yyyy}, {leave.TotalHours:0.##} giờ",
+                LeaveSession.AM => $"buổi sáng {leave.FromDate:dd/MM/yyyy}, {leave.TotalDays:0.##} ngày",
+                LeaveSession.PM => $"buổi chiều {leave.FromDate:dd/MM/yyyy}, {leave.TotalDays:0.##} ngày",
+                _ => $"{leave.FromDate:dd/MM/yyyy} - {leave.ToDate:dd/MM/yyyy}, {leave.TotalDays:0.##} ngày",
+            };
         }
     }
 
@@ -179,14 +260,17 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
         private readonly IWorkflowEngine _workflow;
         private readonly INotificationService _notificationService;
         private readonly IWebhookDeliveryService _webhooks;
+        private readonly IAttendanceRuleService _rules;
 
         public ApproveRegisterDayOffCommandHandler(
             IApplicationDbContext context,
             ICurrentUserService currentUser,
             IWorkflowEngine workflow,
             INotificationService notificationService,
-            IWebhookDeliveryService webhooks)
+            IWebhookDeliveryService webhooks,
+            IAttendanceRuleService rules)
         {
+            _rules = rules;
             _context = context;
             _currentUser = currentUser;
             _workflow = workflow;
@@ -218,8 +302,7 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
                 if (config != null)
                 {
                     decimal remaining = await LeaveBalanceHelper.GetRemainingAsync(
-                        _context, entity.EmployeeId, entity.CompanyId, config.Id,
-                        entity.FromDate.Year, cancellationToken) + entity.TotalDays;
+                        _context, entity.EmployeeId, config, entity.FromDate, entity.Id, cancellationToken);
                     if (config.DeductBalance && entity.TotalDays > remaining)
                     {
                         throw new BusinessException(
@@ -241,13 +324,21 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
             entity.UpdatedAt = DateTime.UtcNow;
 
             await LeaveBalanceHelper.ApplyApprovedUsageAsync(_context, entity, cancellationToken);
-            await SyncTimekeepingLeaveAsync(_context, entity, overwritePunches: false, cancellationToken);
+            if (entity.Session == LeaveSession.FULL)
+            {
+                await SyncTimekeepingLeaveAsync(_context, entity, overwritePunches: false, cancellationToken);
+            }
+
             _ = await _context.SaveChangesAsync(cancellationToken);
+            if (entity.Session != LeaveSession.FULL)
+            {
+                await LeaveAttendance.RecomputeDayAsync(_context, _rules, entity, cancellationToken);
+            }
 
             _ = await _notificationService.CreateNotifyForEmployeeAsync(
                 employeeId: entity.EmployeeId,
                 title: "Đơn xin nghỉ phép đã được duyệt",
-                content: $"Đơn xin nghỉ phép ({entity.FromDate:dd/MM/yyyy} - {entity.ToDate:dd/MM/yyyy}, {entity.TotalDays:0.##} ngày) của bạn đã được phê duyệt.",
+                content: $"Đơn xin nghỉ phép ({LeaveText.Describe(entity)}) của bạn đã được phê duyệt.",
                 type: NotificationType.Leave,
                 severity: NotificationSeverity.Success,
                 targetUrl: "/operate-manager/leave-manager",
@@ -417,7 +508,7 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
             _ = await _notificationService.CreateNotifyForEmployeeAsync(
                 employeeId: entity.EmployeeId,
                 title: "Đơn xin nghỉ phép bị từ chối",
-                content: $"Đơn xin nghỉ phép ({entity.FromDate:dd/MM/yyyy} - {entity.ToDate:dd/MM/yyyy}) của bạn đã bị từ chối. Lý do: {request.ApproverNote}",
+                content: $"Đơn xin nghỉ phép ({LeaveText.Describe(entity)}) của bạn đã bị từ chối. Lý do: {request.ApproverNote}",
                 type: NotificationType.Leave,
                 severity: NotificationSeverity.Danger,
                 targetUrl: "/operate-manager/leave-manager",
@@ -447,9 +538,12 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
         private readonly IApplicationDbContext _context;
         private readonly ICurrentUserService _currentUser;
         private readonly IWorkflowEngine _workflow;
+        private readonly IAttendanceRuleService _rules;
 
-        public CancelRegisterDayOffCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IWorkflowEngine workflow)
+        public CancelRegisterDayOffCommandHandler(
+            IApplicationDbContext context, ICurrentUserService currentUser, IWorkflowEngine workflow, IAttendanceRuleService rules)
         {
+            _rules = rules;
             _context = context;
             _currentUser = currentUser;
             _workflow = workflow;
@@ -510,6 +604,11 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
             }
 
             _ = await _context.SaveChangesAsync(cancellationToken);
+            if (wasApproved)
+            {
+                await LeaveAttendance.RecomputeDayAsync(_context, _rules, entity, cancellationToken);
+            }
+
             return true;
         }
 
@@ -541,6 +640,28 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
                     row.UpdatedBy = leave.UpdatedBy;
                 }
             }
+        }
+    }
+
+    internal static class LeaveAttendance
+    {
+        /// <summary>Tính lại công của những ngày đã chấm nằm trong đơn, vì giờ phải có mặt đã đổi.</summary>
+        public static async Task RecomputeDayAsync(
+            IApplicationDbContext context, IAttendanceRuleService rules, RegisterDayOffEntity leave, CancellationToken cancellationToken)
+        {
+            List<TimekeepingEntity> records = await context.TimekeepingEntities
+                .Where(x => x.EmployeeId == leave.EmployeeId
+                    && !x.IsDeleted
+                    && x.WorkDate >= leave.FromDate
+                    && x.WorkDate <= leave.ToDate
+                    && (x.CheckInAt != null || x.CheckOutAt != null))
+                .ToListAsync(cancellationToken);
+            foreach (TimekeepingEntity record in records)
+            {
+                await rules.RecomputeAsync(record, cancellationToken);
+            }
+
+            _ = await context.SaveChangesAsync(cancellationToken);
         }
     }
 

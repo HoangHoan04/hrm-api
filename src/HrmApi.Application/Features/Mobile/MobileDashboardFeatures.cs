@@ -69,14 +69,14 @@ namespace HrmApi.Application.Features.Mobile
 
                 if (companyId.HasValue && companyId != Guid.Empty)
                 {
-                    DateTime horizon = DateTime.UtcNow.Date.AddDays(30);
+                    DateTime horizon = BusinessDateHelper.TodayUtc().AddDays(30);
                     expiring = await _context.ContractEntities.AsNoTracking()
                         .CountAsync(x => !x.IsDeleted
                             && x.CompanyId == companyId
                             && (x.Status == ContractStatus.Active || x.Status == ContractStatus.ExpiringSoon)
                             && x.EndDate.HasValue
                             && x.EndDate.Value.Date <= horizon
-                            && x.EndDate.Value.Date >= DateTime.UtcNow.Date, cancellationToken);
+                            && x.EndDate.Value.Date >= BusinessDateHelper.TodayUtc(), cancellationToken);
                 }
                 else
                 {

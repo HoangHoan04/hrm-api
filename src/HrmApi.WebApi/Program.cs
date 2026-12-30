@@ -20,6 +20,7 @@ builder.Services.AddAuthentication()
     .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, null);
 builder.Services.AddHostedService<HrmPeriodicJobsService>();
 builder.Services.AddHostedService<OutboxWorker>();
+builder.Services.AddHostedService<ReminderWorker>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient();

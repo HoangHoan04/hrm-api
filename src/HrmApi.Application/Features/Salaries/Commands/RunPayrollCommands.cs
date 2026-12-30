@@ -26,6 +26,14 @@ namespace HrmApi.Application.Features.Salaries.Commands
         public bool IncludeDefaultAllowances { get; set; } = true;
         public bool ComputePit { get; set; } = true;
         public decimal OvertimeRateMultiplier { get; set; } = 1.5m;
+        public decimal DayOffOvertimeRate { get; set; } = 2m;
+        public decimal HolidayOvertimeRate { get; set; } = 3m;
+
+        /// <summary>Phần trả thêm cho mỗi giờ làm đêm.</summary>
+        public decimal NightRate { get; set; } = 0.3m;
+
+        /// <summary>Phần trả thêm nữa khi giờ đêm là giờ tăng ca.</summary>
+        public decimal NightOvertimeRate { get; set; } = 0.2m;
     }
 
     public class PayrollPreviewItemDto
@@ -41,6 +49,9 @@ namespace HrmApi.Application.Features.Salaries.Commands
         public decimal BasicSalaryPaid { get; set; }
         public decimal? StandardWorkingDays { get; set; }
         public decimal? ActualWorkingDays { get; set; }
+        public decimal PaidLeaveDays { get; set; }
+        public decimal HolidayDays { get; set; }
+        public Guid? SalaryConfigId { get; set; }
         public int TotalOtMinutes { get; set; }
         public int TotalNightMinutes { get; set; }
         public decimal GrossSalary { get; set; }
@@ -215,10 +226,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
             entity.Note = string.IsNullOrWhiteSpace(item.SkipReason)
                 ? $"Auto từ TimekeepingSummary {periodCode}"
                 : item.SkipReason;
-            if (request.SalaryConfigId.HasValue)
-            {
-                entity.SalaryConfigId = request.SalaryConfigId;
-            }
+            entity.SalaryConfigId = item.SalaryConfigId;
         }
 
         private static List<SalaryLineItemEntity> BuildEntitiesFromDto(List<SalaryLineItemDto> lines)
@@ -300,8 +308,6 @@ namespace HrmApi.Application.Features.Salaries.Commands
 
             string actor = _currentUser.UserId?.ToString() ?? "system";
             DateTime now = DateTime.UtcNow;
-            List<Guid> empIds = salaries.Select(x => x.EmployeeId).Distinct().ToList();
-
             foreach (SalaryEntity salary in salaries)
             {
                 salary.Status = SalaryStatus.Approved;
@@ -316,45 +322,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 }
             }
 
-            List<AdvanceEntity> advances = await _context.AdvanceEntities
-                .Where(x => !x.IsDeleted
-                    && empIds.Contains(x.EmployeeId)
-                    && x.DeductYear == request.Year
-                    && x.DeductMonth == request.Month
-                    && x.Status == SlipStatus.Approved)
-                .ToListAsync(cancellationToken);
-            foreach (AdvanceEntity? a in advances)
-            {
-                a.Status = SlipStatus.Applied;
-                a.UpdatedAt = now;
-            }
-
-            List<DeductionSlipEntity> deductions = await _context.DeductionSlipEntities
-                .Where(x => !x.IsDeleted
-                    && empIds.Contains(x.EmployeeId)
-                    && x.ApplyYear == request.Year
-                    && x.ApplyMonth == request.Month
-                    && x.Status == SlipStatus.Approved)
-                .ToListAsync(cancellationToken);
-            foreach (DeductionSlipEntity? d in deductions)
-            {
-                d.Status = SlipStatus.Applied;
-                d.UpdatedAt = now;
-            }
-
-            List<CashAdditionSlipEntity> additions = await _context.CashAdditionSlipEntities
-                .Where(x => !x.IsDeleted
-                    && empIds.Contains(x.EmployeeId)
-                    && x.ApplyYear == request.Year
-                    && x.ApplyMonth == request.Month
-                    && x.Status == SlipStatus.Approved)
-                .ToListAsync(cancellationToken);
-            foreach (CashAdditionSlipEntity? c in additions)
-            {
-                c.Status = SlipStatus.Applied;
-                c.UpdatedAt = now;
-            }
-
+            await SalaryApproval.ApplySlipsAsync(_context, salaries, cancellationToken);
             _ = await _context.SaveChangesAsync(cancellationToken);
 
             await _actionLog.LogActionAsync(
@@ -378,24 +346,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 },
                 cancellationToken);
 
-            Dictionary<Guid, Guid?> userIds = await _context.EmployeeEntities.AsNoTracking()
-                .Where(x => empIds.Contains(x.Id) && !x.IsDeleted)
-                .ToDictionaryAsync(x => x.Id, x => x.UserId, cancellationToken);
-            _ = await _notifications.SendManyAsync(
-                salaries.Where(x => userIds.ContainsKey(x.EmployeeId)).Select(x => new CreateNotificationDto
-                {
-                    UserId = userIds[x.EmployeeId] ?? x.EmployeeId,
-                    EmployeeId = x.EmployeeId,
-                    Title = $"Phiếu lương tháng {request.Month:D2}/{request.Year}",
-                    Content = $"Phiếu lương tháng {request.Month:D2}/{request.Year} của bạn đã được duyệt. Mở ứng dụng để xem chi tiết.",
-                    Type = NotificationType.Payslip,
-                    Severity = NotificationSeverity.Info,
-                    TargetType = "SALARY",
-                    TargetId = x.Id,
-                    SenderId = _currentUser.UserId,
-                }),
-                cancellationToken);
-
+            await SalaryApproval.NotifyAsync(_context, _notifications, salaries, _currentUser.UserId, cancellationToken);
             return salaries.Count;
         }
     }
@@ -419,6 +370,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
             string periodCode = $"{request.Year:D4}-{request.Month:D2}";
             DateOnly periodEnd = new(request.Year, request.Month, DateTime.DaysInMonth(request.Year, request.Month));
             DateTime periodEndDt = periodEnd.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc);
+            DateTime periodStartDt = new(request.Year, request.Month, 1, 0, 0, 0, DateTimeKind.Utc);
 
             IQueryable<TimekeepingSummaryEntity> summariesQuery = _context.TimekeepingSummaryEntities.AsNoTracking()
                 .Where(x => !x.IsDeleted && x.Year == request.Year && x.Month == request.Month);
@@ -461,7 +413,11 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 .ToDictionary(g => g.Key, g => g.First());
 
             List<ContractEntity> contracts = await _context.ContractEntities.AsNoTracking()
-                .Where(x => !x.IsDeleted && empIds.Contains(x.EmployeeId))
+                .Where(x => !x.IsDeleted && empIds.Contains(x.EmployeeId)
+                    && x.StartDate <= periodEndDt
+                    && (x.EndDate == null || x.EndDate >= periodStartDt)
+                    && (x.TerminationDate == null || x.TerminationDate >= periodStartDt)
+                    && x.Status != ContractStatus.Draft && x.Status != ContractStatus.PendingSign)
                 .OrderByDescending(x => x.StartDate)
                 .ToListAsync(ct);
             Dictionary<Guid, ContractEntity> contractMap = contracts
@@ -555,7 +511,9 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     EmployeeId = emp.Id,
                     EmployeeCode = emp.Code,
                     EmployeeName = emp.FullName ?? $"{emp.LastName} {emp.FirstName}".Trim(),
-                    ActualWorkingDays = summary.WorkingDays,
+                    ActualWorkingDays = summary.PaidDays,
+                    PaidLeaveDays = summary.PaidLeaveDays,
+                    HolidayDays = summary.HolidayDays,
                     TotalOtMinutes = summary.TotalOtMinutes,
                     TotalNightMinutes = summary.TotalNightMinutes,
                 };
@@ -616,7 +574,8 @@ namespace HrmApi.Application.Features.Salaries.Commands
 
                 decimal standardDays = config?.StandardWorkingDays > 0 ? config.StandardWorkingDays : 26;
                 item.StandardWorkingDays = standardDays;
-                decimal actualDays = Math.Min(summary.WorkingDays, (int)standardDays);
+                item.SalaryConfigId = config?.Id;
+                decimal actualDays = Math.Min(summary.PaidDays, standardDays);
                 if (actualDays < 0)
                 {
                     actualDays = 0;
@@ -630,7 +589,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 List<SalaryLineItemEntity> lines =
                 [
                     PayrollLineFactory.Income(SalaryItemCode.Basic, "Lương cơ bản (theo công)", basicPaid, 1,
-                        $"{actualDays}/{standardDays} ngày"),
+                        WorkingDaysNote(summary, actualDays, standardDays)),
                 ];
 
                 int order = 10;
@@ -659,21 +618,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                         add.Reason));
                 }
 
-                if (summary.TotalOtMinutes > 0 && basicFull > 0)
-                {
-                    decimal hourly = basicFull / (standardDays * 8m);
-                    decimal otHours = summary.TotalOtMinutes / 60m;
-                    decimal otAmount = Math.Round(otHours * hourly * request.OvertimeRateMultiplier, 0, MidpointRounding.AwayFromZero);
-                    if (otAmount > 0)
-                    {
-                        lines.Add(PayrollLineFactory.Income(
-                            SalaryItemCode.Overtime,
-                            "Làm thêm giờ",
-                            otAmount,
-                            50,
-                            $"{summary.TotalOtMinutes} phút × {request.OvertimeRateMultiplier}x"));
-                    }
-                }
+                AddOvertimeLines(lines, summary, basicFull / (standardDays * 8m), request);
 
                 decimal insuranceBase = Math.Min(basicFull, VietnamInsuranceCap.SocialAndHealth(request.Year, request.Month));
                 decimal unemploymentBase = Math.Min(basicFull, VietnamInsuranceCap.Unemployment(request.Year, request.Month, wageRegion));
@@ -717,7 +662,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 {
                     _ = dependentCounts.TryGetValue(emp.Id, out int deps);
                     decimal exempt = VietnamPitCalculator.IsOvertimeExempt(request.Year)
-                        ? lines.Where(x => x.ItemCode == SalaryItemCode.Overtime).Sum(x => x.Amount)
+                        ? lines.Where(x => x.ItemCode is SalaryItemCode.Overtime or SalaryItemCode.Night).Sum(x => x.Amount)
                         : 0;
                     decimal taxable = VietnamPitCalculator.ComputeTaxableIncome(
                         gross - exempt, bhTotal, deps, personalDeduction, dependentDeduction);
@@ -744,6 +689,38 @@ namespace HrmApi.Application.Features.Salaries.Commands
 
             result.TotalEmployees = result.Items.Count;
             return result;
+        }
+
+        private static string WorkingDaysNote(TimekeepingSummaryEntity summary, decimal actualDays, decimal standardDays)
+        {
+            string note = $"{actualDays:0.##}/{standardDays:0.##} ngày";
+            if (summary.PaidLeaveDays > 0)
+            {
+                note += $", gồm {summary.PaidLeaveDays:0.##} ngày phép có lương";
+            }
+
+            return summary.HolidayDays > 0 ? $"{note}, {summary.HolidayDays:0.##} ngày lễ" : note;
+        }
+
+        /// <summary>Tăng ca theo loại ngày, làm đêm và tăng ca ban đêm (Điều 98 Bộ luật Lao động 2019).</summary>
+        private static void AddOvertimeLines(
+            List<SalaryLineItemEntity> lines, TimekeepingSummaryEntity summary, decimal hourly, PayrollRunRequest request)
+        {
+            void Add(string code, string name, decimal minutes, decimal rate, int order)
+            {
+                decimal amount = Math.Round(minutes / 60m * hourly * rate, 0, MidpointRounding.AwayFromZero);
+                if (amount > 0)
+                {
+                    lines.Add(PayrollLineFactory.Income(code, name, amount, order, $"{minutes:0.##} phút × {rate:0.##}"));
+                }
+            }
+
+            int normal = summary.TotalOtMinutes - summary.OtDayOffMinutes - summary.OtHolidayMinutes;
+            Add(SalaryItemCode.Overtime, "Làm thêm ngày thường", normal, request.OvertimeRateMultiplier, 50);
+            Add(SalaryItemCode.Overtime, "Làm thêm ngày nghỉ hằng tuần", summary.OtDayOffMinutes, request.DayOffOvertimeRate, 51);
+            Add(SalaryItemCode.Overtime, "Làm thêm ngày lễ", summary.OtHolidayMinutes, request.HolidayOvertimeRate, 52);
+            Add(SalaryItemCode.Night, "Làm việc ban đêm", summary.TotalNightMinutes, request.NightRate, 53);
+            Add(SalaryItemCode.Night, "Làm thêm giờ ban đêm", summary.OtNightWeightedMinutes, request.NightOvertimeRate, 54);
         }
 
         private static string FormatVnd(decimal amount)

@@ -26,6 +26,9 @@ namespace HrmApi.Domain.Enums
         public const string DayOverride = "DAY_OVERRIDE";
         public const string WorkPattern = "WORK_PATTERN";
         public const string Position = "POSITION";
+
+        /// <summary>Đầu ghi chú của lịch ngày tự tạo khi duyệt đơn tăng ca ngày nghỉ, ngày lễ.</summary>
+        public const string OvertimeNote = "Auto từ OT";
     }
 
     /// <summary>Loại punch chấm công (máy / CSV / mobile).</summary>

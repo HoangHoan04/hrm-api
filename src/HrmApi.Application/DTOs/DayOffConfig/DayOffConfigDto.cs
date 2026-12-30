@@ -14,6 +14,12 @@ namespace HrmApi.Application.DTOs.DayOffConfig
         public decimal? MaxDaysPerRequest { get; set; }
         public int MinNoticeDays { get; set; }
         public bool IsActive { get; set; }
+        public bool AllowHourly { get; set; }
+        public bool AutoAllocate { get; set; }
+        public int SeniorityStepYears { get; set; }
+        public bool ProrateFirstYear { get; set; }
+        public decimal CarryOverMaxDays { get; set; }
+        public int? CarryOverExpiryMonth { get; set; }
     }
 
     public class DayOffConfigSelectBoxDto

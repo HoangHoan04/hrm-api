@@ -45,9 +45,10 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
             }
 
             TimekeepingEntity record = await _rules.GetOrCreateTodayRecordAsync(employee, today, cancellationToken);
-            if (record.Status == AttendanceStatus.LEAVE)
+            if (record.Status is AttendanceStatus.LEAVE or AttendanceStatus.ABSENT)
             {
-                throw new BusinessException("Bạn đang trong ngày nghỉ phép đã duyệt, không thể chấm công.");
+                // Dòng ghi từ trước khi đơn nghỉ bị hủy, hoặc đơn chỉ nghỉ một phần ngày
+                record.Status = AttendanceStatus.INCOMPLETE;
             }
 
             // Gửi lại đúng lượt đã lưu (mất mạng giữa chừng) thì coi như thành công
@@ -161,13 +162,21 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
             DateTime punchedAt = OfflinePunch.ResolveTime(request.PunchedAt);
             DateOnly today = OfflinePunch.ToWorkDate(punchedAt);
 
+            TimekeepingEntity? record = await _context.TimekeepingEntities
+                .FirstOrDefaultAsync(x => x.EmployeeId == employee.Id && x.WorkDate == today && !x.IsDeleted, cancellationToken);
+            if (record?.CheckInAt == null
+                && await FindOpenOvernightAsync(employee, today.AddDays(-1), punchedAt, cancellationToken) is { } overnight)
+            {
+                // Ca qua đêm: chấm ra sáng nay là của ngày công hôm qua
+                record = overnight;
+                today = overnight.WorkDate;
+            }
+
             if (await _rules.HasApprovedLeaveAsync(employee.Id, today, cancellationToken))
             {
                 throw new BusinessException("Bạn đang trong ngày nghỉ phép đã duyệt, không thể chấm công.");
             }
 
-            TimekeepingEntity? record = await _context.TimekeepingEntities
-                .FirstOrDefaultAsync(x => x.EmployeeId == employee.Id && x.WorkDate == today && !x.IsDeleted, cancellationToken);
             if (record == null || !record.CheckInAt.HasValue)
             {
                 throw new BusinessException("Bạn chưa chấm vào ca hôm nay.");
@@ -208,6 +217,21 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
                 "Mobile check-out");
 
             return TimekeepingMapper.ToTodayDto(record, today, false, window, SiteName, standard.AllowedRadiusMeters);
+        }
+
+        private async Task<TimekeepingEntity?> FindOpenOvernightAsync(
+            EmployeeEntity employee, DateOnly workDate, DateTime punchedAt, CancellationToken cancellationToken)
+        {
+            TimekeepingEntity? record = await _context.TimekeepingEntities
+                .FirstOrDefaultAsync(x => x.EmployeeId == employee.Id && x.WorkDate == workDate && !x.IsDeleted
+                    && x.CheckInAt != null && (x.CheckOutAt == null || x.CheckOutAt == punchedAt), cancellationToken);
+            if (record == null)
+            {
+                return null;
+            }
+
+            WorkWindowResult window = await _rules.ResolveWorkWindowAsync(employee, workDate, cancellationToken);
+            return window.IsOvernight || window.EndTime < window.StartTime ? record : null;
         }
 
         private async Task<Guid> ResolveEmployeeIdAsync(CancellationToken cancellationToken)

@@ -38,6 +38,7 @@ namespace HrmApi.Infrastructure
             services.AddSingleton<IAccessTokenService, JwtTokenService>();
             services.AddScoped<IEmailService, EmailService>();
             services.AddScoped<INotificationService, NotificationService>();
+            services.AddScoped<ISoftDeletePurger, SoftDeletePurger>();
             services.AddHttpClient(nameof(UploadFileService));
             services.AddScoped<IUploadFileService, UploadFileService>();
 

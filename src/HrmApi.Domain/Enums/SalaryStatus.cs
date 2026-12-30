@@ -45,6 +45,7 @@ namespace HrmApi.Domain.Enums
         public const string Transport = "TRANSPORT";
         public const string Kpi = "KPI";
         public const string Overtime = "OVERTIME";
+        public const string Night = "NIGHT";
         public const string Bonus = "BONUS";
         public const string OtherIncome = "OTHER_INCOME";
         public const string Bhxh = "BHXH";

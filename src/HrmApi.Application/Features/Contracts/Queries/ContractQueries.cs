@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Constants;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Common.Models;
@@ -312,7 +313,7 @@ namespace HrmApi.Application.Features.Contracts.Queries
 
         public async Task<List<ContractDto>> Handle(GetExpiringSoonContractsQuery request, CancellationToken cancellationToken)
         {
-            DateTime today = DateTime.UtcNow.Date;
+            DateTime today = BusinessDateHelper.TodayUtc();
             int withinDays = request.WithinDays is > 0 ? request.WithinDays.Value : 30;
             DateTime maxDate = today.AddDays(withinDays);
 

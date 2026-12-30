@@ -470,7 +470,7 @@ namespace HrmApi.Application.Features.EmployeeWorkPatterns
             }
 
             entity.IsActive = false;
-            entity.EffectiveTo = request.EffectiveTo ?? DateOnly.FromDateTime(DateTime.UtcNow);
+            entity.EffectiveTo = request.EffectiveTo ?? BusinessDateHelper.Today();
             entity.UpdatedAt = DateTime.UtcNow;
             _ = await _context.SaveChangesAsync(cancellationToken);
             return true;
