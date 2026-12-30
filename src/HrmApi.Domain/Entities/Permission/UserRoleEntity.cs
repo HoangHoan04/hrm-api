@@ -24,6 +24,11 @@ namespace HrmApi.Domain.Entities.Permission
         public Guid RoleId { get; set; }
 
         /// <summary>
+        /// Vai trò do Core Platform gán. Core chỉ được gỡ vai trò do chính Core gán
+        /// </summary>
+        public bool FromCore { get; set; }
+
+        /// <summary>
         /// Ngày bắt đầu hiệu lực của vai trò
         /// </summary>
         public DateTime? EffectiveFrom { get; set; }

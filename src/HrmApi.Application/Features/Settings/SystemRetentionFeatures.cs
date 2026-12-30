@@ -81,9 +81,9 @@ namespace HrmApi.Application.Features.Settings
 
             if (request.SoftDeleteRetentionDays.HasValue)
             {
-                if (request.SoftDeleteRetentionDays < 1)
+                if (request.SoftDeleteRetentionDays < 30)
                 {
-                    throw new BusinessException("SoftDeleteRetentionDays phải >= 1.");
+                    throw new BusinessException("Số ngày giữ dữ liệu đã xóa phải từ 30 trở lên.");
                 }
 
                 entity.SoftDeleteRetentionDays = request.SoftDeleteRetentionDays.Value;

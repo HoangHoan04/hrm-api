@@ -212,6 +212,11 @@ namespace HrmApi.Domain.Entities.Employee
         public Guid? UserId { get; set; }
 
         /// <summary>
+        /// Giá trị các trường tùy chỉnh (định nghĩa nằm ở Core Platform)
+        /// </summary>
+        public string? CustomData { get; set; }
+
+        /// <summary>
         /// Danh sách người phụ thuộc của nhân viên
         /// </summary>
         public virtual ICollection<EmployeeDependentEntity> Dependents { get; set; } = [];

@@ -67,7 +67,7 @@ public sealed class SessionService(
     }
 
     /// <summary>Mở phiên mới cho tài khoản đã xác thực xong.</summary>
-    public async Task<AuthResultDto> SignInAsync(UserEntity user, DeviceInfo device, CancellationToken ct)
+    public async Task<AuthResultDto> SignInAsync(UserEntity user, DeviceInfo device, CancellationToken ct, string? coreSessionId = null)
     {
         user.FailedLoginAttempts = 0;
         user.IsLocked = false;
@@ -76,7 +76,7 @@ public sealed class SessionService(
         user.LastLoginIp = currentUser.IpAddress;
 
         string refreshToken = AuthUserStore.NewToken();
-        UserTokenEntity session = AddSession(user.Id, refreshToken, device);
+        UserTokenEntity session = AddSession(user.Id, refreshToken, device, coreSessionId);
         AuthResultDto result = await BuildResultAsync(user, session.Id, refreshToken, ct);
         _ = await context.SaveChangesAsync(ct);
         return result;
@@ -105,7 +105,7 @@ public sealed class SessionService(
         }
 
         string refreshToken = AuthUserStore.NewToken();
-        UserTokenEntity next = AddSession(user.Id, refreshToken, new DeviceInfo(stored.DeviceId, stored.DeviceName, stored.Platform));
+        UserTokenEntity next = AddSession(user.Id, refreshToken, new DeviceInfo(stored.DeviceId, stored.DeviceName, stored.Platform), stored.CoreSessionId);
         AuthResultDto result = await BuildResultAsync(user, next.Id, refreshToken, ct);
 
         // Lưu token mới trước rồi mới trỏ ReplacedByTokenId, vì cột này là khóa ngoại về chính bảng
@@ -157,13 +157,41 @@ public sealed class SessionService(
         }
     }
 
-    private UserTokenEntity AddSession(Guid userId, string refreshToken, DeviceInfo device)
+    /// <summary>
+    /// Token truy cập còn dùng được không: tài khoản đang hoạt động và phiên chưa bị hủy. Phiên đã làm mới thì xét phiên thay thế nó.
+    /// </summary>
+    public static async Task<bool> IsAliveAsync(IApplicationDbContext context, Guid userId, Guid sessionId, CancellationToken ct)
+    {
+        for (int hop = 0; hop < 20; hop++)
+        {
+            var session = await context.UserTokenEntities.AsNoTracking()
+                .Where(t => t.Id == sessionId && t.UserId == userId && t.User.IsActive && !t.User.IsDeleted)
+                .Select(t => new { t.RevokedAt, t.ReplacedByTokenId })
+                .FirstOrDefaultAsync(ct);
+            if (session == null || session.RevokedAt == null)
+            {
+                return session != null;
+            }
+
+            if (session.ReplacedByTokenId is not { } next)
+            {
+                return false;
+            }
+
+            sessionId = next;
+        }
+
+        return false;
+    }
+
+    private UserTokenEntity AddSession(Guid userId, string refreshToken, DeviceInfo device, string? coreSessionId)
     {
         UserTokenEntity session = new()
         {
             UserId = userId,
             RefreshTokenHash = AuthUserStore.Hash(refreshToken),
             DeviceId = device.DeviceId,
+            CoreSessionId = coreSessionId,
             DeviceName = AuthUserStore.FirstNonEmpty(device.DeviceName, currentUser.UserAgent),
             Platform = AuthUserStore.FirstNonEmpty(device.Platform) ?? "Web",
             IpAddress = currentUser.IpAddress,

@@ -16,6 +16,7 @@ namespace HrmApi.Application.Mappings
                 CompanyId = entity.CompanyId,
                 CompanyName = companyName,
                 AllowedRadiusMeters = entity.AllowedRadiusMeters,
+                BlockMockedLocation = entity.BlockMockedLocation,
                 LateGraceMinutes = entity.LateGraceMinutes,
                 EarlyLeaveGraceMinutes = entity.EarlyLeaveGraceMinutes,
                 NightStartTime = entity.NightStartTime,
@@ -45,6 +46,7 @@ namespace HrmApi.Application.Mappings
                 entity.AllowedRadiusMeters = fields.AllowedRadiusMeters.Value;
             }
 
+            entity.BlockMockedLocation = fields.BlockMockedLocation ?? entity.BlockMockedLocation;
             if (fields.LateGraceMinutes.HasValue)
             {
                 entity.LateGraceMinutes = fields.LateGraceMinutes.Value;
@@ -81,6 +83,7 @@ namespace HrmApi.Application.Mappings
                 entity.Description,
                 entity.CompanyId,
                 entity.AllowedRadiusMeters,
+                entity.BlockMockedLocation,
                 entity.LateGraceMinutes,
                 entity.EarlyLeaveGraceMinutes,
                 entity.NightStartTime,
@@ -97,6 +100,7 @@ namespace HrmApi.Application.Mappings
         public string? Description { get; set; }
         public Guid? CompanyId { get; set; }
         public int? AllowedRadiusMeters { get; set; }
+        public bool? BlockMockedLocation { get; set; }
         public int? LateGraceMinutes { get; set; }
         public int? EarlyLeaveGraceMinutes { get; set; }
         public TimeSpan? NightStartTime { get; set; }

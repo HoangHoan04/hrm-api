@@ -16,6 +16,9 @@ namespace HrmApi.Application.DTOs.RegisterDayOff
         public DateOnly ToDate { get; set; }
         public LeaveSession Session { get; set; } = LeaveSession.FULL;
         public decimal TotalDays { get; set; }
+        public TimeSpan? FromTime { get; set; }
+        public TimeSpan? ToTime { get; set; }
+        public decimal? TotalHours { get; set; }
         public string? Reason { get; set; }
         public string? AttachmentUrl { get; set; }
         public DayOffStatus Status { get; set; } = DayOffStatus.PENDING;
@@ -35,11 +38,14 @@ namespace HrmApi.Application.DTOs.RegisterDayOff
         public DateOnly FromDate { get; set; }
         public DateOnly ToDate { get; set; }
         public LeaveSession Session { get; set; } = LeaveSession.FULL;
+        public TimeSpan? FromTime { get; set; }
+        public TimeSpan? ToTime { get; set; }
     }
 
     public class PreviewLeaveDaysDto
     {
         public decimal TotalDays { get; set; }
+        public decimal? TotalHours { get; set; }
         public SaturdayPolicy SaturdayPolicy { get; set; }
         public LeaveSession Session { get; set; }
         public DateOnly FromDate { get; set; }
@@ -53,6 +59,11 @@ namespace HrmApi.Application.DTOs.RegisterDayOff
         public decimal AnnualUsed { get; set; }
         public decimal AnnualPending { get; set; }
         public decimal AnnualRemaining { get; set; }
+
+        /// <summary>Phép dư năm trước còn dùng được, đã nằm trong AnnualTotal.</summary>
+        public decimal CarriedDays { get; set; }
+        public DateOnly? CarryExpiresOn { get; set; }
+        public decimal SeniorityDays { get; set; }
         public decimal SickUsed { get; set; }
         public decimal UnpaidUsed { get; set; }
         public List<MobileLeaveConfigDto> Configs { get; set; } = [];
@@ -69,5 +80,6 @@ namespace HrmApi.Application.DTOs.RegisterDayOff
         public bool RequireAttachment { get; set; }
         public decimal? MaxDaysPerRequest { get; set; }
         public int MinNoticeDays { get; set; }
+        public bool AllowHourly { get; set; }
     }
 }

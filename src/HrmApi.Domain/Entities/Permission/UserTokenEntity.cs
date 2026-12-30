@@ -63,6 +63,11 @@ namespace HrmApi.Domain.Entities.Permission
         public Guid? ReplacedByTokenId { get; set; }
 
         /// <summary>
+        /// Mã phiên ở Core Platform khi đăng nhập qua Core, để đăng xuất ở Core thì phiên này cũng bị hủy
+        /// </summary>
+        public string? CoreSessionId { get; set; }
+
+        /// <summary>
         /// Navigation property tới người dùng sở hữu refresh token này
         /// </summary>
         public virtual UserEntity User { get; set; } = null!;

@@ -110,6 +110,13 @@ namespace HrmApi.WebApi.Controllers
             return Ok(await _mediator.Send(query));
         }
 
+        [HttpPost("allocate-year")]
+        [RequirePermission(PermissionCodes.OperateLeaveAllocationManage)]
+        public async Task<ActionResult<AllocateLeaveYearResultDto>> AllocateYear([FromBody] AllocateLeaveYearCommand command)
+        {
+            return Ok(await _mediator.Send(command));
+        }
+
         [HttpPost("upsert")]
         [RequirePermission(PermissionCodes.OperateLeaveAllocationManage)]
         public async Task<ActionResult<Guid>> Upsert([FromBody] UpsertDayOffAllocationCommand command)

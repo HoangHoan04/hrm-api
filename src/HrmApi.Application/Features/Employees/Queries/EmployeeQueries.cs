@@ -205,9 +205,14 @@ namespace HrmApi.Application.Features.Employees.Queries
     {
         private readonly IApplicationDbContext _context;
 
-        public GetEmployeeByIdQueryHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        private readonly ICurrentUserService _currentUser;
+
+        public GetEmployeeByIdQueryHandler(IApplicationDbContext context, IDataScopeService dataScope, ICurrentUserService currentUser)
         {
             _context = context;
+            _dataScope = dataScope;
+            _currentUser = currentUser;
         }
 
         public async Task<EmployeeDto?> Handle(GetEmployeeByIdQuery request, CancellationToken cancellationToken)
@@ -221,8 +226,18 @@ namespace HrmApi.Application.Features.Employees.Queries
                 .Include(x => x.Files)
                 .Include(x => x.SalaryHistories)
                 .FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
+            if (employee == null || !await _context.CanViewEmployeeAsync(employee.Id, _dataScope, PermissionCodes.HrEmployeeView, cancellationToken))
+            {
+                return null;
+            }
 
-            return employee == null ? null : EmployeeMapper.ToDto(employee, includeChildren: true);
+            EmployeeDto dto = EmployeeMapper.ToDto(employee, includeChildren: true);
+            if (!_currentUser.HasPermission(PermissionCodes.PayrollSalaryView))
+            {
+                dto.SalaryHistories = [];
+            }
+
+            return dto;
         }
     }
     #endregion

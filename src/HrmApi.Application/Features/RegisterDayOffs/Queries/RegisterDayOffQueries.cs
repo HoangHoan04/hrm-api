@@ -1,3 +1,5 @@
+using HrmApi.Application.Common.Services;
+using HrmApi.Application.Common.Constants;
 using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Common.Models;
@@ -26,14 +28,17 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Queries
     public class GetRegisterDayOffsPagedQueryHandler : IRequestHandler<GetRegisterDayOffsPagedQuery, PagedResult<RegisterDayOffDto>>
     {
         private readonly IApplicationDbContext _context;
-        public GetRegisterDayOffsPagedQueryHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public GetRegisterDayOffsPagedQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<PagedResult<RegisterDayOffDto>> Handle(GetRegisterDayOffsPagedQuery request, CancellationToken cancellationToken)
         {
-            IQueryable<RegisterDayOffEntity> query = _context.RegisterDayOffEntities.AsNoTracking();
+            IQueryable<RegisterDayOffEntity> query = await _context.RegisterDayOffEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateLeaveView, cancellationToken);
 
             query = request.IsDeleted.HasValue ? query.Where(x => x.IsDeleted == request.IsDeleted.Value) : query.Where(x => !x.IsDeleted);
 
@@ -145,14 +150,17 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Queries
     public class GetRegisterDayOffByIdQueryHandler : IRequestHandler<GetRegisterDayOffByIdQuery, RegisterDayOffDto?>
     {
         private readonly IApplicationDbContext _context;
-        public GetRegisterDayOffByIdQueryHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public GetRegisterDayOffByIdQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<RegisterDayOffDto?> Handle(GetRegisterDayOffByIdQuery request, CancellationToken cancellationToken)
         {
-            RegisterDayOffEntity? entity = await _context.RegisterDayOffEntities.AsNoTracking()
+            RegisterDayOffEntity? entity = await (await _context.RegisterDayOffEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateLeaveView, cancellationToken))
                 .FirstOrDefaultAsync(x => x.Id == request.Id && !x.IsDeleted, cancellationToken);
             if (entity == null)
             {
@@ -365,7 +373,7 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Queries
                 .Where(x => x.EmployeeId == employeeId
                     && !x.IsDeleted
                     && x.FromDate <= yearEnd
-                    && x.ToDate >= yearStart
+                    && x.FromDate >= yearStart
                     && (x.Status == DayOffStatus.PENDING || x.Status == DayOffStatus.APPROVED))
                 .ToListAsync(cancellationToken);
 
@@ -380,29 +388,13 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Queries
                 ?? configs.FirstOrDefault(x => x.DeductBalance)
                 ?? configs.FirstOrDefault();
 
-            decimal annualTotal = 0;
-            if (allocations.Any())
-            {
-                DayOffConfigEmployeeEntity? primaryAlloc = annualConfig != null
-                    ? allocations.FirstOrDefault(x => x.DayOffConfigId == annualConfig.Id)
-                    : null;
-
-                if (primaryAlloc != null)
-                {
-                    annualTotal = primaryAlloc.AllocatedDays;
-                }
-                else
-                {
-                    List<DayOffConfigEmployeeEntity> deductibleAllocs = allocations.Where(a => configs.Any(c => c.Id == a.DayOffConfigId && c.DeductBalance)).ToList();
-                    annualTotal = deductibleAllocs.Any()
-                        ? deductibleAllocs.Sum(a => a.AllocatedDays)
-                        : allocations.Sum(a => a.AllocatedDays);
-                }
-            }
-            else if (annualConfig != null)
-            {
-                annualTotal = annualConfig.DefaultDaysPerYear;
-            }
+            DayOffConfigEmployeeEntity? annualAllocation = allocations.FirstOrDefault(x => x.DayOffConfigId == annualConfig?.Id);
+            LeaveBalance balance = LeaveBalanceHelper.Create(annualAllocation, annualConfig, yearLeaves
+                .Where(x => x.DayOffConfigId == annualConfig?.Id)
+                .Select(x => (x.FromDate, x.TotalDays))
+                .ToList());
+            DateOnly asOf = LeaveBalanceHelper.AsOf(year);
+            decimal annualTotal = balance.TotalOn(asOf);
 
             decimal annualUsed = 0;
             decimal annualPending = 0;
@@ -421,11 +413,13 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Queries
                 annualPending = yearLeaves.Where(x => x.Status == DayOffStatus.PENDING).Sum(x => x.TotalDays);
             }
 
-            decimal otherUsed = yearLeaves
-                .Where(x => annualConfig == null || x.DayOffConfigId != annualConfig.Id)
-                .Sum(x => x.TotalDays);
+            HashSet<Guid> unpaidIds = configs.Where(x => !x.IsPaid).Select(x => x.Id).ToHashSet();
+            List<RegisterDayOffEntity> others = yearLeaves
+                .Where(x => (annualConfig == null || x.DayOffConfigId != annualConfig.Id) && x.Status == DayOffStatus.APPROVED)
+                .ToList();
+            decimal unpaidUsed = others.Where(x => x.DayOffConfigId.HasValue && unpaidIds.Contains(x.DayOffConfigId.Value)).Sum(x => x.TotalDays);
+            decimal otherUsed = others.Sum(x => x.TotalDays) - unpaidUsed;
 
-            decimal annualRemaining = Math.Max(0, annualTotal - annualUsed - annualPending);
 
             return new MobileLeaveBalanceDto
             {
@@ -433,9 +427,12 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Queries
                 AnnualTotal = annualTotal,
                 AnnualUsed = annualUsed,
                 AnnualPending = annualPending,
-                AnnualRemaining = annualRemaining,
+                AnnualRemaining = balance.RemainingOn(asOf),
+                CarriedDays = annualTotal - balance.Allocated,
+                CarryExpiresOn = annualAllocation?.CarryExpiresOn,
+                SeniorityDays = annualAllocation?.SeniorityDays ?? 0,
                 SickUsed = otherUsed,
-                UnpaidUsed = 0,
+                UnpaidUsed = unpaidUsed,
                 Configs = configs.Select(x => new MobileLeaveConfigDto
                 {
                     Id = x.Id,
@@ -447,6 +444,7 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Queries
                     RequireAttachment = x.RequireAttachment,
                     MaxDaysPerRequest = x.MaxDaysPerRequest,
                     MinNoticeDays = x.MinNoticeDays,
+                    AllowHourly = x.AllowHourly,
                 }).ToList(),
             };
         }

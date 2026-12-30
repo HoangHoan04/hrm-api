@@ -10,6 +10,7 @@ namespace HrmApi.Application.DTOs.Salary
         public string ItemName { get; set; } = string.Empty;
         public decimal Amount { get; set; }
         public int DisplayOrder { get; set; }
+        public bool IsTaxable { get; set; } = true;
         public string? Note { get; set; }
     }
 
@@ -42,6 +43,7 @@ namespace HrmApi.Application.DTOs.Salary
         public decimal? InsuranceSalary { get; set; }
         public string Currency { get; set; } = CurrencyCode.Vnd;
         public string? PayslipFileUrl { get; set; }
+        public DateTime? PayslipEmailedAt { get; set; }
         public DateTime? ApprovedDate { get; set; }
         public string? ApprovedBy { get; set; }
         public DateTime? PaidDate { get; set; }

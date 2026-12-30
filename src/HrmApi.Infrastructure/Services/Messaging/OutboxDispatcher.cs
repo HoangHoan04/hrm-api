@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HrmApi.Application.Common.Interfaces;
+using HrmApi.Application.Features.Salaries;
 using HrmApi.Domain.Entities.Notification;
 using HrmApi.Domain.Enums;
 using HrmApi.Infrastructure.Persistence;
@@ -20,6 +21,7 @@ public sealed class OutboxDispatcher(
     ISmsSender sms,
     IZaloSender zalo,
     ISecretProtector protector,
+    PayslipBuilder payslips,
     ILogger<OutboxDispatcher> logger) : IOutboxDispatcher
 {
     public const string HttpClientName = "outbox";
@@ -70,7 +72,7 @@ public sealed class OutboxDispatcher(
         {
             await (message.Channel switch
             {
-                OutboxChannel.Email => email.DeliverAsync(message.Recipient, message.Subject ?? string.Empty, message.Body),
+                OutboxChannel.Email => SendEmailAsync(message, ct),
                 OutboxChannel.Sms => SendSmsAsync(message, ct),
                 OutboxChannel.Zalo => SendZaloAsync(message, ct),
                 OutboxChannel.Push => SendPushAsync(message, ct),
@@ -101,6 +103,27 @@ public sealed class OutboxDispatcher(
             .SetProperty(x => x.NextAttemptAt, next)
             .SetProperty(x => x.SentAt, sentAt)
             .SetProperty(x => x.LastError, error), CancellationToken.None);
+    }
+
+    private async Task SendEmailAsync(OutboxMessageEntity message, CancellationToken ct)
+    {
+        if (message.PayslipSalaryId is not { } salaryId)
+        {
+            await email.DeliverAsync(message.Recipient, message.Subject ?? string.Empty, message.Body);
+            return;
+        }
+
+        var final = await context.SalaryEntities.AnyAsync(
+            x => x.Id == salaryId && !x.IsDeleted && (x.Status == SalaryStatus.Approved || x.Status == SalaryStatus.Paid), ct);
+        var file = final ? await payslips.BuildAsync(salaryId, ct) : null;
+        if (file == null)
+        {
+            throw new MessageSendException("Phiếu lương đã bị hủy hoặc bị xóa trước khi gửi.", permanent: true);
+        }
+
+        await email.DeliverAsync(message.Recipient, message.Subject ?? string.Empty, message.Body, new EmailAttachment(file.FileName, "application/pdf", file.Content));
+        await context.SalaryEntities.Where(x => x.Id == salaryId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.PayslipEmailedAt, DateTime.UtcNow), CancellationToken.None);
     }
 
     private async Task SendSmsAsync(OutboxMessageEntity message, CancellationToken ct)

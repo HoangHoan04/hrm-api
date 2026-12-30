@@ -44,6 +44,7 @@ namespace HrmApi.Application.DTOs.Branch
         public bool IsUsingHrm { get; set; }
         public int DisplayOrder { get; set; }
         public string GroupSalary { get; set; } = string.Empty;
+        public int? MinimumWageRegion { get; set; }
         public Guid? TimeKeepingStandardId { get; set; }
         public int? MaxEmployeeCapacity { get; set; }
         public string? TimeZone { get; set; }

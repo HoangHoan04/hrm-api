@@ -12,11 +12,22 @@ namespace HrmApi.Application.Common.Services
     public class WorkflowEngine : IWorkflowEngine
     {
         private readonly IApplicationDbContext _context;
+        private readonly ICurrentUserService _currentUser;
+        private readonly INotificationService _notifications;
+        private readonly IDataScopeService _dataScope;
         private readonly ILogger<WorkflowEngine> _logger;
 
-        public WorkflowEngine(IApplicationDbContext context, ILogger<WorkflowEngine> logger)
+        public WorkflowEngine(
+            IApplicationDbContext context,
+            ICurrentUserService currentUser,
+            INotificationService notifications,
+            IDataScopeService dataScope,
+            ILogger<WorkflowEngine> logger)
         {
             _context = context;
+            _currentUser = currentUser;
+            _notifications = notifications;
+            _dataScope = dataScope;
             _logger = logger;
         }
 
@@ -90,99 +101,71 @@ namespace HrmApi.Application.Common.Services
             return instance.Id;
         }
 
-        public async Task<bool> AdvanceAsync(
-            Guid instanceId,
+        public async Task<bool> DecideAsync(
+            string entityType,
+            Guid entityId,
             bool approve,
             string? note,
-            Guid actorUserId,
-            Guid? actorEmployeeId = null,
             CancellationToken cancellationToken = default)
         {
+            string type = NormalizeEntityType(entityType);
             WorkflowInstanceEntity? instance = await _context.WorkflowInstanceEntities
-                .FirstOrDefaultAsync(x => x.Id == instanceId && !x.IsDeleted, cancellationToken);
+                .Where(x => !x.IsDeleted
+                    && x.EntityType == type
+                    && x.EntityId == entityId
+                    && x.Status == WorkflowInstanceStatus.Running)
+                .OrderByDescending(x => x.StartedAt)
+                .FirstOrDefaultAsync(cancellationToken);
             if (instance == null)
             {
-                return false;
+                await EnsureCanDecideDirectlyAsync(type, entityId, approve, cancellationToken);
+                return true;
             }
 
-            if (instance.Status != WorkflowInstanceStatus.Running)
-            {
-                throw new BusinessException("Workflow instance không còn RUNNING.");
-            }
-
-            WorkflowTaskEntity? task = await _context.WorkflowTaskEntities
-                .Where(x =>
-                    !x.IsDeleted
-                    && x.InstanceId == instanceId
+            WorkflowTaskEntity task = await _context.WorkflowTaskEntities
+                .Where(x => !x.IsDeleted
+                    && x.InstanceId == instance.Id
                     && x.StepOrder == instance.CurrentStepOrder
                     && x.Status == WorkflowTaskStatus.Pending)
                 .OrderByDescending(x => x.CreatedAt)
                 .FirstOrDefaultAsync(cancellationToken)
-                ?? throw new BusinessException("Không tìm thấy task đang chờ duyệt.");
+                ?? throw new BusinessException("Không tìm thấy bước đang chờ duyệt.");
+            List<WorkflowStepEntity> steps = await _context.WorkflowStepEntities.AsNoTracking()
+                .Where(x => !x.IsDeleted && x.DefinitionId == instance.DefinitionId && x.StepOrder >= instance.CurrentStepOrder)
+                .OrderBy(x => x.StepOrder)
+                .ToListAsync(cancellationToken);
+            WorkflowStepEntity step = steps.FirstOrDefault(x => x.StepOrder == instance.CurrentStepOrder)
+                ?? throw new BusinessException("Không tìm thấy bước duyệt hiện tại.");
 
-            WorkflowStepEntity? step = await _context.WorkflowStepEntities.AsNoTracking()
-                .FirstOrDefaultAsync(x =>
-                    !x.IsDeleted
-                    && x.DefinitionId == instance.DefinitionId
-                    && x.StepOrder == instance.CurrentStepOrder,
-                    cancellationToken)
-                ?? throw new BusinessException("Không tìm thấy bước workflow hiện tại.");
+            if (!await CanActAsync(task, step, cancellationToken))
+            {
+                throw new BusinessException($"Đơn đang chờ duyệt ở bước \"{step.Name}\", bạn không phải người duyệt bước này.");
+            }
 
             DateTime now = DateTime.UtcNow;
+            Guid? actorUserId = _currentUser.UserId;
             task.Status = WorkflowTaskStatus.Done;
             task.Action = approve ? WorkflowTaskAction.Approve : WorkflowTaskAction.Reject;
             task.Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
             task.ActedAt = now;
-            task.ActedByUserId = actorUserId == Guid.Empty ? null : actorUserId;
+            task.ActedByUserId = actorUserId;
             task.UpdatedAt = now;
-            task.UpdatedBy = actorUserId == Guid.Empty ? null : actorUserId;
+            task.UpdatedBy = actorUserId;
+            instance.UpdatedAt = now;
+            instance.UpdatedBy = actorUserId;
 
-            if (!approve)
-            {
-                instance.Status = WorkflowInstanceStatus.Rejected;
-                instance.CompletedAt = now;
-                instance.UpdatedAt = now;
-                instance.UpdatedBy = actorUserId == Guid.Empty ? null : actorUserId;
-                _ = await _context.SaveChangesAsync(cancellationToken);
-                return true;
-            }
-
-            if (step.IsFinal)
-            {
-                instance.Status = WorkflowInstanceStatus.Approved;
-                instance.CompletedAt = now;
-                instance.UpdatedAt = now;
-                instance.UpdatedBy = actorUserId == Guid.Empty ? null : actorUserId;
-                _ = await _context.SaveChangesAsync(cancellationToken);
-                return true;
-            }
-
-            WorkflowStepEntity? next = await _context.WorkflowStepEntities.AsNoTracking()
-                .Where(x =>
-                    !x.IsDeleted
-                    && x.DefinitionId == instance.DefinitionId
-                    && x.StepOrder > instance.CurrentStepOrder)
-                .OrderBy(x => x.StepOrder)
-                .FirstOrDefaultAsync(cancellationToken);
-
+            WorkflowStepEntity? next = approve && !step.IsFinal ? steps.FirstOrDefault(x => x.StepOrder > step.StepOrder) : null;
             if (next == null)
             {
-                instance.Status = WorkflowInstanceStatus.Approved;
+                // Chưa lưu: nơi gọi lưu cùng lúc với trạng thái của đơn, đơn lỗi thì bước duyệt cũng không bị ghi
+                instance.Status = approve ? WorkflowInstanceStatus.Approved : WorkflowInstanceStatus.Rejected;
                 instance.CompletedAt = now;
-                instance.UpdatedAt = now;
-                instance.UpdatedBy = actorUserId == Guid.Empty ? null : actorUserId;
-                _ = await _context.SaveChangesAsync(cancellationToken);
                 return true;
             }
 
-            Guid? subjectEmployeeId = await ResolveSubjectEmployeeIdAsync(
-                instance.EntityType, instance.EntityId, cancellationToken);
+            Guid? subjectEmployeeId = await ResolveSubjectEmployeeIdAsync(instance.EntityType, instance.EntityId, cancellationToken);
             Guid? assigneeId = await ResolveAssigneeAsync(next, subjectEmployeeId, cancellationToken);
-
             instance.CurrentStepOrder = next.StepOrder;
-            instance.UpdatedAt = now;
-            instance.UpdatedBy = actorUserId == Guid.Empty ? null : actorUserId;
-
             _ = _context.WorkflowTaskEntities.Add(new WorkflowTaskEntity
             {
                 InstanceId = instance.Id,
@@ -191,45 +174,88 @@ namespace HrmApi.Application.Common.Services
                 Status = WorkflowTaskStatus.Pending,
                 CreatedAt = now,
             });
-
             _ = await _context.SaveChangesAsync(cancellationToken);
-            return true;
+            await NotifyStepAsync(instance, next, assigneeId, cancellationToken);
+            return false;
         }
 
-        public async Task<bool> AdvanceForEntityAsync(
-            string entityType,
-            Guid entityId,
-            bool approve,
-            string? note,
-            Guid actorUserId,
-            Guid? actorEmployeeId = null,
-            CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Quản trị viên duyệt được mọi bước. HR được duyệt thay bước của quản lý và bước HR. Bước theo vai trò chỉ người giữ vai trò đó.
+        /// </summary>
+        private async Task<bool> CanActAsync(WorkflowTaskEntity task, WorkflowStepEntity step, CancellationToken cancellationToken)
         {
-            string type = NormalizeEntityType(entityType);
-            WorkflowInstanceEntity? instance = await _context.WorkflowInstanceEntities.AsNoTracking()
-                .Where(x =>
-                    !x.IsDeleted
-                    && x.EntityType == type
-                    && x.EntityId == entityId
-                    && x.Status == WorkflowInstanceStatus.Running)
-                .OrderByDescending(x => x.StartedAt)
-                .FirstOrDefaultAsync(cancellationToken);
-            if (instance == null)
+            if (_currentUser.IsAdmin)
             {
-                return false;
+                return true;
             }
 
-            try
+            Guid? employeeId = _currentUser.EmployeeId;
+            if (employeeId.HasValue && task.AssigneeEmployeeId == employeeId)
             {
-                return await AdvanceAsync(
-                    instance.Id, approve, note, actorUserId, actorEmployeeId, cancellationToken);
+                return true;
             }
-            catch (Exception ex)
+
+            List<string> roles = await GetRoleCodesAsync(employeeId, _currentUser.UserId, cancellationToken);
+            return MatchesRole(step, roles);
+        }
+
+        private static bool MatchesRole(WorkflowStepEntity step, List<string> roles)
+        {
+            return step.ApproverResolver == WorkflowApproverResolver.Role
+                ? !string.IsNullOrWhiteSpace(step.RequiredRoleCode)
+                    && roles.Contains(step.RequiredRoleCode.Trim().ToUpperInvariant())
+                : roles.Contains(RoleCodes.Hr.ToUpperInvariant());
+        }
+
+        private async Task NotifyStepAsync(
+            WorkflowInstanceEntity instance, WorkflowStepEntity step, Guid? assigneeId, CancellationToken cancellationToken)
+        {
+            List<Guid> employeeIds = [];
+            if (assigneeId.HasValue)
             {
-                _logger.LogWarning(ex,
-                    "AdvanceForEntityAsync failed for {EntityType}/{EntityId}; hard-wire flow continues.",
-                    type, entityId);
-                return false;
+                employeeIds.Add(assigneeId.Value);
+            }
+            else
+            {
+                string role = step.ApproverResolver == WorkflowApproverResolver.Role
+                    ? (step.RequiredRoleCode ?? string.Empty).Trim().ToUpperInvariant()
+                    : RoleCodes.Hr.ToUpperInvariant();
+                employeeIds = await (
+                    from ur in _context.UserRoleEntities.AsNoTracking()
+                    join r in _context.RoleEntities.AsNoTracking() on ur.RoleId equals r.Id
+                    where !ur.IsDeleted && !r.IsDeleted && r.IsActive && ur.EmployeeId != null && r.Code.ToUpper() == role
+                    select ur.EmployeeId!.Value).Distinct().ToListAsync(cancellationToken);
+            }
+
+            foreach (Guid employeeId in employeeIds)
+            {
+                _ = await _notifications.CreateNotifyForEmployeeAsync(
+                    employeeId, "Có đơn chờ bạn duyệt", $"Đơn đã chuyển tới bước \"{step.Name}\".",
+                    NotificationType.System, NotificationSeverity.Info, "/workflow/inbox", "WORKFLOW", instance.Id,
+                    _currentUser.UserId, cancellationToken);
+            }
+        }
+
+        public async Task CancelAsync(string entityType, Guid entityId, CancellationToken cancellationToken = default)
+        {
+            string type = NormalizeEntityType(entityType);
+            List<WorkflowInstanceEntity> instances = await _context.WorkflowInstanceEntities
+                .Where(x => !x.IsDeleted && x.EntityType == type && x.EntityId == entityId && x.Status == WorkflowInstanceStatus.Running)
+                .ToListAsync(cancellationToken);
+            List<Guid> ids = instances.Select(x => x.Id).ToList();
+            List<WorkflowTaskEntity> tasks = await _context.WorkflowTaskEntities
+                .Where(x => !x.IsDeleted && ids.Contains(x.InstanceId) && x.Status == WorkflowTaskStatus.Pending)
+                .ToListAsync(cancellationToken);
+            foreach (WorkflowInstanceEntity instance in instances)
+            {
+                instance.Status = WorkflowInstanceStatus.Cancelled;
+                instance.CompletedAt = instance.UpdatedAt = DateTime.UtcNow;
+            }
+
+            foreach (WorkflowTaskEntity task in tasks)
+            {
+                task.Status = WorkflowTaskStatus.Skipped;
+                task.UpdatedAt = DateTime.UtcNow;
             }
         }
 
@@ -242,10 +268,9 @@ namespace HrmApi.Application.Common.Services
                 return [];
             }
 
-            List<string> roleCodes = await GetEmployeeRoleCodesAsync(employeeId, cancellationToken);
-            bool isHr = roleCodes.Any(c =>
-                string.Equals(c, RoleCodes.Hr, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(c, "HR", StringComparison.OrdinalIgnoreCase));
+            Guid? userId = await _context.EmployeeEntities.AsNoTracking()
+                .Where(x => x.Id == employeeId).Select(x => x.UserId).FirstOrDefaultAsync(cancellationToken);
+            List<string> roleCodes = await GetRoleCodesAsync(employeeId, userId, cancellationToken);
 
             var pending = await (
                 from t in _context.WorkflowTaskEntities.AsNoTracking()
@@ -261,15 +286,8 @@ namespace HrmApi.Application.Common.Services
             List<WorkflowInboxItemDto> result = [];
             foreach (var row in pending)
             {
-                bool match =
-                    row.Task.AssigneeEmployeeId == employeeId
-                    || (row.Task.AssigneeEmployeeId == null
-                        && row.Step.ApproverResolver == WorkflowApproverResolver.Hr
-                        && isHr)
-                    || (row.Task.AssigneeEmployeeId == null
-                        && row.Step.ApproverResolver == WorkflowApproverResolver.Role
-                        && !string.IsNullOrWhiteSpace(row.Step.RequiredRoleCode)
-                        && roleCodes.Contains(row.Step.RequiredRoleCode.Trim().ToUpperInvariant()));
+                bool match = row.Task.AssigneeEmployeeId == employeeId
+                    || (row.Task.AssigneeEmployeeId == null && MatchesRole(row.Step, roleCodes));
 
                 if (!match)
                 {
@@ -331,6 +349,47 @@ namespace HrmApi.Application.Common.Services
                 : null;
         }
 
+        /// <summary>
+        /// Đơn không có quy trình thì người duyệt phải có quyền duyệt loại đơn đó và thấy được nhân viên đứng tên đơn.
+        /// Không tự duyệt đơn của mình, trừ khi quyền là toàn công ty; đề nghị thanh toán thì chỉ quản trị viên được tự duyệt.
+        /// </summary>
+        private async Task EnsureCanDecideDirectlyAsync(string type, Guid entityId, bool approve, CancellationToken cancellationToken)
+        {
+            if (_currentUser.UserId is null || _currentUser.IsAdmin)
+            {
+                return;
+            }
+
+            string permission = type switch
+            {
+                WorkflowEntityType.Leave => approve ? PermissionCodes.OperateLeaveApprove : PermissionCodes.OperateLeaveReject,
+                WorkflowEntityType.Ot => PermissionCodes.OperateOvertimeApprove,
+                WorkflowEntityType.Complaint => PermissionCodes.OperateAttendanceComplaintReview,
+                WorkflowEntityType.Transfer => PermissionCodes.HrTransferApprove,
+                WorkflowEntityType.Discipline => PermissionCodes.DisciplineViolationApprove,
+                WorkflowEntityType.RecruitmentRequest => PermissionCodes.RecruitmentRequestApprove,
+                WorkflowEntityType.ShiftSwap => PermissionCodes.OperateShiftSwapApprove,
+                WorkflowEntityType.Expense => PermissionCodes.PayrollExpenseApprove,
+                _ => string.Empty,
+            };
+            if (!_currentUser.HasPermission(permission))
+            {
+                throw AppException.Forbidden("Bạn không có quyền duyệt đơn này.");
+            }
+
+            if (await _dataScope.GetEffectiveScopeAsync(permission, cancellationToken) == DataScopes.All && type != WorkflowEntityType.Expense)
+            {
+                return;
+            }
+
+            Guid? subject = await ResolveSubjectEmployeeIdAsync(type, entityId, cancellationToken);
+            if (subject is null || subject == _currentUser.EmployeeId
+                || !await _context.CanViewEmployeeAsync(subject.Value, _dataScope, permission, cancellationToken))
+            {
+                throw AppException.Forbidden(subject == _currentUser.EmployeeId ? "Bạn không tự duyệt đơn của mình được." : "Đơn này không thuộc phạm vi bạn được duyệt.");
+            }
+        }
+
         private async Task<Guid?> ResolveSubjectEmployeeIdAsync(
             string entityType,
             Guid entityId,
@@ -350,6 +409,14 @@ namespace HrmApi.Application.Common.Services
                     .Where(x => x.Id == entityId && !x.IsDeleted)
                     .Select(x => (Guid?)x.EmployeeId)
                     .FirstOrDefaultAsync(cancellationToken),
+                WorkflowEntityType.ShiftSwap => await _context.ShiftSwapEntities.AsNoTracking()
+                    .Where(x => x.Id == entityId && !x.IsDeleted)
+                    .Select(x => (Guid?)x.EmployeeId)
+                    .FirstOrDefaultAsync(cancellationToken),
+                WorkflowEntityType.Expense => await _context.ExpenseClaimEntities.AsNoTracking()
+                    .Where(x => x.Id == entityId && !x.IsDeleted)
+                    .Select(x => (Guid?)x.EmployeeId)
+                    .FirstOrDefaultAsync(cancellationToken),
                 WorkflowEntityType.Discipline => await _context.ViolationEntities.AsNoTracking()
                     .Where(x => x.Id == entityId && !x.IsDeleted)
                     .Select(x => (Guid?)x.EmployeeId)
@@ -366,14 +433,16 @@ namespace HrmApi.Application.Common.Services
             };
         }
 
-        private async Task<List<string>> GetEmployeeRoleCodesAsync(
-            Guid employeeId,
+        private async Task<List<string>> GetRoleCodesAsync(
+            Guid? employeeId,
+            Guid? userId,
             CancellationToken cancellationToken)
         {
             return await (
                 from ur in _context.UserRoleEntities.AsNoTracking()
                 join r in _context.RoleEntities.AsNoTracking() on ur.RoleId equals r.Id
-                where !ur.IsDeleted && !r.IsDeleted && ur.EmployeeId == employeeId && r.IsActive
+                where !ur.IsDeleted && !r.IsDeleted && r.IsActive
+                    && ((employeeId != null && ur.EmployeeId == employeeId) || (userId != null && ur.UserId == userId))
                 select r.Code.ToUpper()
             ).Distinct().ToListAsync(cancellationToken);
         }
@@ -387,6 +456,8 @@ namespace HrmApi.Application.Common.Services
                 or WorkflowEntityType.Discipline
                 or WorkflowEntityType.RecruitmentRequest
                 or WorkflowEntityType.Complaint
+                or WorkflowEntityType.ShiftSwap
+                or WorkflowEntityType.Expense
                 ? t
                 : string.Empty;
         }

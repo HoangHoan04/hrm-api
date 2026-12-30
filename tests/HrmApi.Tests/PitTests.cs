@@ -32,4 +32,15 @@ public class PitTests
     [InlineData(2026, 7, 50_600_000)]
     public void Trần_BHXH_theo_lương_cơ_sở_của_tháng(int year, int month, decimal cap)
         => Assert.Equal(cap, VietnamInsuranceCap.SocialAndHealth(year, month));
+
+    [Theory]
+    [InlineData(2026, 12, null, 106_200_000)]
+    [InlineData(2027, 1, null, 114_000_000)]
+    [InlineData(2027, 1, 1, 114_000_000)]
+    [InlineData(2027, 1, 2, 101_600_000)]
+    [InlineData(2027, 1, 3, 89_000_000)]
+    [InlineData(2027, 12, 4, 80_800_000)]
+    [InlineData(2026, 12, 4, 74_000_000)]
+    public void Trần_BHTN_theo_lương_tối_thiểu_vùng_của_tháng(int year, int month, int? region, decimal cap)
+        => Assert.Equal(cap, VietnamInsuranceCap.Unemployment(year, month, region));
 }

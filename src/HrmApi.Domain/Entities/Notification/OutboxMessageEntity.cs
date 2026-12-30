@@ -26,6 +26,9 @@ namespace HrmApi.Domain.Entities.Notification
         /// <summary>Mã mẫu tin đã được Zalo duyệt.</summary>
         public string? ExternalTemplateId { get; set; }
 
+        /// <summary>Phiếu lương cần đính kèm dạng PDF. File chỉ được tạo lúc gửi, không lưu trong hàng đợi.</summary>
+        public Guid? PayslipSalaryId { get; set; }
+
         public string Status { get; set; } = OutboxStatus.Pending;
         public int Attempts { get; set; }
         public DateTime NextAttemptAt { get; set; } = DateTime.UtcNow;

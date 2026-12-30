@@ -5,6 +5,7 @@ using HrmApi.Application.Common.Models;
 using HrmApi.Application.DTOs.Salary;
 using HrmApi.Application.Features.Integrations;
 using HrmApi.Application.Features.PayrollAdjustments;
+using HrmApi.Application.Features.Salaries;
 using HrmApi.Application.Features.Salaries.Commands;
 using HrmApi.Application.Features.Salaries.Queries;
 using HrmApi.Application.Mappings;
@@ -15,7 +16,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using HrmApi.Application.Common.Interfaces;
-using System.Text;
 
 namespace HrmApi.WebApi.Controllers
 {
@@ -25,12 +25,7 @@ namespace HrmApi.WebApi.Controllers
     public class SalariesController : ControllerBase
     {
         private readonly IMediator _mediator;
-        private readonly IApplicationDbContext _context;
-        public SalariesController(IMediator mediator, IApplicationDbContext context)
-        {
-            _mediator = mediator;
-            _context = context;
-        }
+        public SalariesController(IMediator mediator) => _mediator = mediator;
 
         [HttpPost("pagination")]
         [RequirePermission(PermissionCodes.PayrollSalaryView)]
@@ -103,6 +98,14 @@ namespace HrmApi.WebApi.Controllers
             return Ok(await _mediator.Send(command));
         }
 
+        /// <summary>So kỳ này với kỳ trước và liệt kê điểm bất thường trước khi chốt.</summary>
+        [HttpPost("review-period")]
+        [RequirePermission(PermissionCodes.PayrollSalaryApprove)]
+        public async Task<ActionResult<PayrollReviewDto>> ReviewPeriod([FromBody] ReviewPayrollPeriodQuery query)
+        {
+            return Ok(await _mediator.Send(query));
+        }
+
         [HttpPost("finalize-period")]
         [RequirePermission(PermissionCodes.PayrollSalaryApprove)]
         public async Task<ActionResult<int>> FinalizePeriod([FromBody] FinalizePayrollPeriodCommand command)
@@ -110,46 +113,29 @@ namespace HrmApi.WebApi.Controllers
             return Ok(await _mediator.Send(command));
         }
 
-        /// <summary>Phiếu lương HTML in được (P1 stub PDF).</summary>
         [HttpGet("payslip-html")]
         [RequirePermission(PermissionCodes.PayrollSalaryView)]
         public async Task<IActionResult> PayslipHtml([FromQuery] Guid id, CancellationToken cancellationToken)
         {
-            var entity = await _context.SalaryEntities.AsNoTracking()
-                .Include(x => x.LineItems)
-                .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
-            if (entity == null) return NotFound("Không tìm thấy phiếu lương.");
+            SalaryDto? salary = await _mediator.Send(new GetSalaryByIdQuery { Id = id }, cancellationToken);
+            return salary == null
+                ? NotFound("Không tìm thấy phiếu lương.")
+                : Content(Application.Features.Salaries.PayslipHtml.Render(salary), "text/html; charset=utf-8");
+        }
 
-            var emp = await _context.EmployeeEntities.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == entity.EmployeeId, cancellationToken);
-            string empName = emp?.FullName ?? emp?.Code ?? entity.EmployeeId.ToString();
-            var lines = (entity.LineItems ?? []).Where(x => !x.IsDeleted).OrderBy(x => x.DisplayOrder).ToList();
+        [HttpPost("payslip-pdf")]
+        [RequirePermission(PermissionCodes.PayrollSalaryView)]
+        public async Task<IActionResult> PayslipPdf([FromBody] GetPayslipPdfQuery query, CancellationToken cancellationToken)
+        {
+            PayslipFile? file = await _mediator.Send(query, cancellationToken);
+            return file == null ? NotFound("Không tìm thấy phiếu lương.") : File(file.Content, "application/pdf", file.FileName);
+        }
 
-            var sb = new StringBuilder();
-            sb.Append("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Payslip ")
-              .Append(entity.PeriodCode).Append("</title>")
-              .Append("<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px}table{border-collapse:collapse;width:100%}")
-              .Append("th,td{border:1px solid #ddd;padding:8px;text-align:left}th{background:#f5f5f5}")
-              .Append(".right{text-align:right}.muted{color:#666}</style></head><body>");
-            sb.Append("<h2>Phiếu lương ").Append(entity.PeriodCode).Append("</h2>");
-            sb.Append("<p><strong>Nhân viên:</strong> ").Append(System.Net.WebUtility.HtmlEncode(empName))
-              .Append(" (").Append(System.Net.WebUtility.HtmlEncode(emp?.Code ?? "")).Append(")</p>");
-            sb.Append("<p class='muted'>Trạng thái: ").Append(entity.Status)
-              .Append(" · Công: ").Append(entity.ActualWorkingDays).Append("/").Append(entity.StandardWorkingDays).Append("</p>");
-            sb.Append("<table><thead><tr><th>Loại</th><th>Mã</th><th>Khoản mục</th><th class='right'>Số tiền</th></tr></thead><tbody>");
-            foreach (var line in lines)
-            {
-                sb.Append("<tr><td>").Append(line.ItemType).Append("</td><td>").Append(line.ItemCode)
-                  .Append("</td><td>").Append(System.Net.WebUtility.HtmlEncode(line.ItemName))
-                  .Append("</td><td class='right'>").Append(line.Amount.ToString("N0")).Append("</td></tr>");
-            }
-            sb.Append("</tbody></table>");
-            sb.Append("<p><strong>Gross:</strong> ").Append(entity.GrossSalary.ToString("N0"))
-              .Append(" · <strong>Khấu trừ:</strong> ").Append(entity.TotalDeduction.ToString("N0"))
-              .Append(" · <strong>Net:</strong> ").Append(entity.NetSalary.ToString("N0")).Append(" ").Append(entity.Currency).Append("</p>");
-            sb.Append("<p class='muted'>In trang này để lưu PDF (Ctrl+P).</p></body></html>");
-
-            return Content(sb.ToString(), "text/html; charset=utf-8");
+        [HttpPost("send-payslips")]
+        [RequirePermission(PermissionCodes.PayrollSalaryApprove)]
+        public async Task<ActionResult<SendPayslipEmailsResultDto>> SendPayslips([FromBody] SendPayslipEmailsCommand command)
+        {
+            return Ok(await _mediator.Send(command));
         }
 
         [HttpPost("export-bank-file")]

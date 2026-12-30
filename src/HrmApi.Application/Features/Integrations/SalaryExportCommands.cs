@@ -1,3 +1,5 @@
+using HrmApi.Application.Common.Services;
+using HrmApi.Application.Common.Constants;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Domain.Entities.Employee;
 using HrmApi.Domain.Entities.Payroll;
@@ -28,15 +30,17 @@ namespace HrmApi.Application.Features.Integrations
     public class ExportBankPayrollFileCommandHandler : IRequestHandler<ExportBankPayrollFileCommand, SalaryExportFileResult>
     {
         private readonly IApplicationDbContext _context;
-        public ExportBankPayrollFileCommandHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public ExportBankPayrollFileCommandHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
+            _dataScope = dataScope;
             _context = context;
         }
 
         public async Task<SalaryExportFileResult> Handle(ExportBankPayrollFileCommand request, CancellationToken cancellationToken)
         {
             SalaryExportHelpers.ValidatePeriod(request);
-            List<SalaryEntity> salaries = await SalaryExportHelpers.LoadFinalizedAsync(_context, request, cancellationToken);
+            List<SalaryEntity> salaries = await SalaryExportHelpers.LoadFinalizedAsync(_context, _dataScope, request, cancellationToken);
             List<Guid> empIds = salaries.Select(x => x.EmployeeId).Distinct().ToList();
             Dictionary<Guid, EmployeeEntity> employees = await _context.EmployeeEntities.AsNoTracking()
                 .Where(x => empIds.Contains(x.Id))
@@ -70,15 +74,18 @@ namespace HrmApi.Application.Features.Integrations
     public class ExportBhxhFileCommandHandler : IRequestHandler<ExportBhxhFileCommand, SalaryExportFileResult>
     {
         private readonly IApplicationDbContext _context;
-        public ExportBhxhFileCommandHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public ExportBhxhFileCommandHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
+            _dataScope = dataScope;
             _context = context;
         }
 
         public async Task<SalaryExportFileResult> Handle(ExportBhxhFileCommand request, CancellationToken cancellationToken)
         {
             SalaryExportHelpers.ValidatePeriod(request);
-            List<SalaryEntity> salaries = await _context.SalaryEntities.AsNoTracking()
+            List<SalaryEntity> salaries = await (await _context.SalaryEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.PayrollSalaryView, cancellationToken))
                 .Include(x => x.LineItems)
                 .Where(x => !x.IsDeleted
                     && x.Year == request.PeriodYear
@@ -124,15 +131,17 @@ namespace HrmApi.Application.Features.Integrations
     public class ExportAccountingFileCommandHandler : IRequestHandler<ExportAccountingFileCommand, SalaryExportFileResult>
     {
         private readonly IApplicationDbContext _context;
-        public ExportAccountingFileCommandHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public ExportAccountingFileCommandHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
+            _dataScope = dataScope;
             _context = context;
         }
 
         public async Task<SalaryExportFileResult> Handle(ExportAccountingFileCommand request, CancellationToken cancellationToken)
         {
             SalaryExportHelpers.ValidatePeriod(request);
-            List<SalaryEntity> salaries = await SalaryExportHelpers.LoadFinalizedAsync(_context, request, cancellationToken);
+            List<SalaryEntity> salaries = await SalaryExportHelpers.LoadFinalizedAsync(_context, _dataScope, request, cancellationToken);
 
             StringBuilder sb = new();
             _ = sb.AppendLine("JournalDate,Account,Debit,Credit,Description,Period,EmployeeCode,Ref");
@@ -188,7 +197,7 @@ namespace HrmApi.Application.Features.Integrations
         }
 
         public static async Task<List<SalaryEntity>> LoadFinalizedAsync(
-            IApplicationDbContext context, SalaryExportPeriodRequest request, CancellationToken ct)
+            IApplicationDbContext context, IDataScopeService dataScope, SalaryExportPeriodRequest request, CancellationToken ct)
         {
             IQueryable<SalaryEntity> query = context.SalaryEntities.AsNoTracking()
                 .Where(x => !x.IsDeleted
@@ -200,6 +209,7 @@ namespace HrmApi.Application.Features.Integrations
                 query = query.Where(x => x.CompanyId == request.CompanyId);
             }
 
+            query = await query.ApplyOwnerDataScopeAsync(x => x.EmployeeId, context, dataScope, PermissionCodes.PayrollSalaryView, ct);
             List<SalaryEntity> rows = await query.ToListAsync(ct);
             return rows.Count == 0 ? throw new BusinessException("Không có phiếu lương đã chốt (APPROVED/PAID) cho kỳ này.") : rows;
         }

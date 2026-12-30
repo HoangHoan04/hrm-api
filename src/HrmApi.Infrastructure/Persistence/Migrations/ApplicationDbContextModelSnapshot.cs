@@ -439,6 +439,21 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("DepartmentId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ESignMessage")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ESignRef")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ESignSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ESignStatus")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ESignUrl")
+                        .HasColumnType("text");
+
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uuid");
 
@@ -461,6 +476,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("JobTitle")
+                        .HasColumnType("text");
+
+                    b.Property<string>("NationalId")
                         .HasColumnType("text");
 
                     b.Property<string>("Note")
@@ -539,6 +557,8 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("DepartmentId");
 
+                    b.HasIndex("ESignRef");
+
                     b.HasIndex("EndDate");
 
                     b.HasIndex("PartId");
@@ -605,6 +625,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("NotifyBeforeExpiryDays")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TemplateContent")
+                        .HasColumnType("text");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -711,6 +734,94 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.HasIndex("ContractId", "Status");
 
                     b.ToTable("ReviewRenewalEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Core.CoreDecisionEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Key")
+                        .IsUnique();
+
+                    b.ToTable("CoreDecisionEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Core.CoreLoginEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BrowserHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("CodeVerifier")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("CoreSessionId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Nonce")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ReturnUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("StateHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("TicketExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TicketHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("StateHash")
+                        .IsUnique();
+
+                    b.HasIndex("TicketHash");
+
+                    b.ToTable("CoreLoginEntities");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Discipline.ViolationEntity", b =>
@@ -1064,6 +1175,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("CurrentWard")
                         .HasColumnType("text");
+
+                    b.Property<string>("CustomData")
+                        .HasColumnType("jsonb");
 
                     b.Property<DateTime>("DayOfBirth")
                         .HasColumnType("timestamp with time zone");
@@ -1502,8 +1616,17 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AllocatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<decimal>("AllocatedDays")
                         .HasColumnType("numeric");
+
+                    b.Property<decimal>("CarriedDays")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateOnly?>("CarryExpiresOn")
+                        .HasColumnType("date");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1524,6 +1647,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.Property<decimal>("RemainingDays")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("SeniorityDays")
                         .HasColumnType("numeric");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -1555,6 +1681,18 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AllowHourly")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AutoAllocate")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("CarryOverExpiryMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("CarryOverMaxDays")
+                        .HasColumnType("numeric");
 
                     b.Property<string>("Code")
                         .IsRequired()
@@ -1597,8 +1735,14 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("ProrateFirstYear")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("RequireAttachment")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("SeniorityStepYears")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1712,6 +1856,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("FromDate")
                         .HasColumnType("date");
 
+                    b.Property<TimeSpan?>("FromTime")
+                        .HasColumnType("interval");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
@@ -1731,7 +1878,13 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("ToDate")
                         .HasColumnType("date");
 
+                    b.Property<TimeSpan?>("ToTime")
+                        .HasColumnType("interval");
+
                     b.Property<decimal>("TotalDays")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal?>("TotalHours")
                         .HasColumnType("numeric");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -1828,6 +1981,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("CoreSentAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -2007,6 +2163,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("PayslipSalaryId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Recipient")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -2129,6 +2288,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.Property<int?>("MaxEmployeeCapacity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MinimumWageRegion")
                         .HasColumnType("integer");
 
                     b.Property<string>("Name")
@@ -2998,6 +3160,64 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.ToTable("CashAdditionSlipEntities");
                 });
 
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.CommissionEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("BaseAmount")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Reference")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("Year", "Month", "EmployeeId");
+
+                    b.ToTable("CommissionEntities");
+                });
+
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.DeductionSlipEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3061,6 +3281,297 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.HasIndex("EmployeeId");
 
                     b.ToTable("DeductionSlipEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.ExpenseClaimEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("ApprovedAmount")
+                        .HasColumnType("numeric");
+
+                    b.Property<Guid?>("ApproverId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Destination")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsTrip")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("PayMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("PayWithSalary")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("PayYear")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReviewNote")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("ToDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("Status", "PayYear", "PayMonth");
+
+                    b.ToTable("ExpenseClaimEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.ExpenseItemEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<string>("InvoiceNumber")
+                        .HasColumnType("text");
+
+                    b.Property<string>("InvoiceUrl")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("SpentOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClaimId");
+
+                    b.ToTable("ExpenseItemEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.ExpenseLimitEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("MaxPerDay")
+                        .HasColumnType("numeric");
+
+                    b.Property<Guid?>("PositionMasterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PositionMasterId");
+
+                    b.ToTable("ExpenseLimitEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.PieceRateEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Unit")
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code");
+
+                    b.ToTable("PieceRateEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.PieceWorkEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PieceRateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("PieceRateId");
+
+                    b.HasIndex("WorkDate", "EmployeeId");
+
+                    b.ToTable("PieceWorkEntities");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryCoefficientEntity", b =>
@@ -3261,6 +3772,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("PayDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("PayslipEmailedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PayslipFileUrl")
                         .HasColumnType("text");
 
@@ -3316,6 +3830,73 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("SalaryEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryFormulaEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Expression")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsTaxable")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ItemType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("SalaryConfigId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code");
+
+                    b.HasIndex("SalaryConfigId");
+
+                    b.ToTable("SalaryFormulaEntities");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryIncreaseEntity", b =>
@@ -3380,6 +3961,117 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.ToTable("SalaryIncreaseEntities");
                 });
 
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryInquiryEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("ItemAmount")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("ItemName")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("LastMessageAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LineItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SalaryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("SalaryId");
+
+                    b.HasIndex("Status", "LastMessageAt");
+
+                    b.ToTable("SalaryInquiryEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryInquiryMessageEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("FromEmployee")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("InquiryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SenderName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("SenderUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InquiryId");
+
+                    b.ToTable("SalaryInquiryMessageEntities");
+                });
+
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryLineItemEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3399,6 +4091,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsTaxable")
                         .HasColumnType("boolean");
 
                     b.Property<string>("ItemCode")
@@ -3823,6 +4518,14 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CompanyId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CoreStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("CoreUserId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -3919,6 +4622,10 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CompanyId");
 
+                    b.HasIndex("CoreUserId")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = FALSE");
+
                     b.HasIndex("EmployeeId")
                         .IsUnique();
 
@@ -3949,6 +4656,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("EmployeeId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("FromCore")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -3984,6 +4694,10 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("CoreSessionId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -4045,6 +4759,232 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("UserTokenEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Process.EmployeeProcessEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("AnchorDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId", "Kind", "AnchorDate")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("EmployeeProcessEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Process.EmployeeProcessTaskEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Assignee")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("AssigneeEmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("DoneAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DoneByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ProcessId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("RemindedOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssigneeEmployeeId");
+
+                    b.HasIndex("ProcessId");
+
+                    b.HasIndex("DoneAt", "DueDate");
+
+                    b.ToTable("EmployeeProcessTaskEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Process.ProcessTemplateEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("PositionMasterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PositionMasterId");
+
+                    b.ToTable("ProcessTemplateEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Process.ProcessTemplateItemEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Assignee")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("AssigneeEmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<int>("DueOffsetDays")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TemplateId");
+
+                    b.ToTable("ProcessTemplateItemEntities");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Recruitment.CandidateEntity", b =>
@@ -4805,6 +5745,54 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.ToTable("ApiClientKeyEntities");
                 });
 
+            modelBuilder.Entity("HrmApi.Domain.Entities.Settings.EContractConfigEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ApiKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ApiUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.Property<string>("WebhookSecret")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("EContractConfigEntities");
+                });
+
             modelBuilder.Entity("HrmApi.Domain.Entities.Settings.IpAllowlistEntryEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5507,6 +6495,183 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.ToTable("OvertimeRequestEntities");
                 });
 
+            modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.PunchAlertEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReviewNote")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedByEmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("Status", "WorkDate");
+
+                    b.ToTable("PunchAlertEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.PunchLogEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<double?>("AccuracyMeters")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeviceId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DeviceName")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsCheckIn")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsMocked")
+                        .HasColumnType("boolean");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "WorkDate");
+
+                    b.HasIndex("EmployeeId", "At");
+
+                    b.ToTable("PunchLogEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.ShiftDemandEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DayOfWeek")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Required")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ShiftMasterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("ShiftMasterId");
+
+                    b.ToTable("ShiftDemandEntities");
+                });
+
             modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.ShiftEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5627,6 +6792,125 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.ToTable("ShiftMasterEntities");
                 });
 
+            modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.ShiftRegistrationEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("ShiftMasterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("ShiftMasterId");
+
+                    b.HasIndex("WorkDate", "EmployeeId");
+
+                    b.ToTable("ShiftRegistrationEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.ShiftSwapEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ApproverId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("PeerEmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("PeerWorkDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReviewNote")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("PeerEmployeeId");
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("ShiftSwapEntities");
+                });
+
             modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.TimeKeepingStandardEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5635,6 +6919,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("AllowedRadiusMeters")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("BlockMockedLocation")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Code")
                         .IsRequired()
@@ -5753,8 +7040,17 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<string>("Note")
                         .HasColumnType("text");
 
+                    b.Property<int>("OtDayOffMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("OtHolidayMinutes")
+                        .HasColumnType("integer");
+
                     b.Property<int>("OtMinutes")
                         .HasColumnType("integer");
+
+                    b.Property<decimal>("OtNightWeightedMinutes")
+                        .HasColumnType("numeric");
 
                     b.Property<Guid?>("ShiftId")
                         .HasColumnType("uuid");
@@ -5824,6 +7120,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("HolidayDays")
+                        .HasColumnType("numeric");
+
                     b.Property<int>("IncompleteDays")
                         .HasColumnType("integer");
 
@@ -5842,6 +7141,21 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<int>("OnTimeDays")
                         .HasColumnType("integer");
 
+                    b.Property<int>("OtDayOffMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("OtHolidayMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("OtNightWeightedMinutes")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("PaidDays")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("PaidLeaveDays")
+                        .HasColumnType("numeric");
+
                     b.Property<int>("TotalEarlyMinutes")
                         .HasColumnType("integer");
 
@@ -5856,6 +7170,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("TotalWorkedMinutes")
                         .HasColumnType("integer");
+
+                    b.Property<decimal>("UnpaidLeaveDays")
+                        .HasColumnType("numeric");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -7262,6 +8579,17 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Navigation("Employee");
                 });
 
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.CommissionEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+                });
+
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.DeductionSlipEntity", b =>
                 {
                     b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "Employee")
@@ -7271,6 +8599,57 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Employee");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.ExpenseClaimEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.ExpenseItemEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Payroll.ExpenseClaimEntity", "Claim")
+                        .WithMany("Items")
+                        .HasForeignKey("ClaimId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Claim");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.ExpenseLimitEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Organization.PositionMasterEntity", "PositionMaster")
+                        .WithMany()
+                        .HasForeignKey("PositionMasterId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("PositionMaster");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.PieceWorkEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HrmApi.Domain.Entities.Payroll.PieceRateEntity", "PieceRate")
+                        .WithMany()
+                        .HasForeignKey("PieceRateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("PieceRate");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryCoefficientEntity", b =>
@@ -7339,6 +8718,16 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Navigation("SalaryConfig");
                 });
 
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryFormulaEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Payroll.SalaryConfigEntity", "SalaryConfig")
+                        .WithMany()
+                        .HasForeignKey("SalaryConfigId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("SalaryConfig");
+                });
+
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryIncreaseEntity", b =>
                 {
                     b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "Employee")
@@ -7348,6 +8737,36 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Employee");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryInquiryEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HrmApi.Domain.Entities.Payroll.SalaryEntity", "Salary")
+                        .WithMany()
+                        .HasForeignKey("SalaryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("Salary");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryInquiryMessageEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Payroll.SalaryInquiryEntity", "Inquiry")
+                        .WithMany("Messages")
+                        .HasForeignKey("InquiryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Inquiry");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryLineItemEntity", b =>
@@ -7539,6 +8958,56 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Process.EmployeeProcessEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Process.EmployeeProcessTaskEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "AssigneeEmployee")
+                        .WithMany()
+                        .HasForeignKey("AssigneeEmployeeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("HrmApi.Domain.Entities.Process.EmployeeProcessEntity", "Process")
+                        .WithMany("Tasks")
+                        .HasForeignKey("ProcessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AssigneeEmployee");
+
+                    b.Navigation("Process");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Process.ProcessTemplateEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Organization.PositionMasterEntity", "PositionMaster")
+                        .WithMany()
+                        .HasForeignKey("PositionMasterId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("PositionMaster");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Process.ProcessTemplateItemEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Process.ProcessTemplateEntity", "Template")
+                        .WithMany("Items")
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Template");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Recruitment.CandidateEntity", b =>
@@ -7904,6 +9373,42 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Navigation("Employee");
                 });
 
+            modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.PunchAlertEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.ShiftDemandEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Organization.BranchEntity", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("HrmApi.Domain.Entities.Organization.DepartmentEntity", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("HrmApi.Domain.Entities.Timekeeping.ShiftMasterEntity", "ShiftMaster")
+                        .WithMany()
+                        .HasForeignKey("ShiftMasterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Branch");
+
+                    b.Navigation("Department");
+
+                    b.Navigation("ShiftMaster");
+                });
+
             modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.ShiftEntity", b =>
                 {
                     b.HasOne("HrmApi.Domain.Entities.Organization.BranchEntity", "Branch")
@@ -7930,6 +9435,44 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.ShiftRegistrationEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HrmApi.Domain.Entities.Timekeeping.ShiftMasterEntity", "ShiftMaster")
+                        .WithMany()
+                        .HasForeignKey("ShiftMasterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("ShiftMaster");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.ShiftSwapEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "PeerEmployee")
+                        .WithMany()
+                        .HasForeignKey("PeerEmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("PeerEmployee");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Timekeeping.TimeKeepingStandardEntity", b =>
@@ -8310,6 +9853,11 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Navigation("Positions");
                 });
 
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.ExpenseClaimEntity", b =>
+                {
+                    b.Navigation("Items");
+                });
+
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryConfigEntity", b =>
                 {
                     b.Navigation("Salaries");
@@ -8318,6 +9866,11 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryEntity", b =>
                 {
                     b.Navigation("LineItems");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryInquiryEntity", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Performance.KpiGoalEntity", b =>
@@ -8342,6 +9895,16 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Navigation("UserRoles");
 
                     b.Navigation("UserTokens");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Process.EmployeeProcessEntity", b =>
+                {
+                    b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Process.ProcessTemplateEntity", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Recruitment.CandidateEntity", b =>

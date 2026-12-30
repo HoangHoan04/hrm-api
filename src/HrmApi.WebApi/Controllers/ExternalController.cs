@@ -1,6 +1,7 @@
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Features.External;
 using HrmApi.Application.Features.Integrations;
+using HrmApi.Application.Features.VariablePay;
 using HrmApi.WebApi.Authorization;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -29,6 +30,14 @@ public class ExternalController(ExternalQueries queries, IMediator mediator, ICu
     [HttpGet("timekeeping-summaries")]
     public async Task<IActionResult> GetTimekeepingSummaries([FromQuery] int year, [FromQuery] int month, [FromQuery] int page = 1, [FromQuery] int pageSize = 100, CancellationToken ct = default)
         => Ok(await queries.GetTimekeepingSummariesAsync(year, month, page, pageSize, ct));
+
+    /// <summary>
+    /// Nhận hoa hồng cả kỳ từ CRM. Mỗi lần gửi thay toàn bộ kỳ đó của đúng nơi gửi (<c>source</c>, mặc định CRM), nên gửi lại không bị cộng đôi.
+    /// Nhân viên khớp theo <c>coreUserId</c>, <c>employeeCode</c> hoặc <c>email</c>.
+    /// </summary>
+    [HttpPost("commissions")]
+    public async Task<ImportCommissionResult> ImportCommissions([FromBody] ImportCommissionRequest request, [FromServices] PieceWorkService service, CancellationToken ct)
+        => await service.ImportCommissionsAsync(request, string.IsNullOrWhiteSpace(request.Source) ? "CRM" : request.Source, ct);
 
     /// <summary>Nhận lượt chấm công từ máy. Gửi lại cùng dữ liệu không làm sai kết quả.</summary>
     [HttpPost("punches")]

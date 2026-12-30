@@ -5,6 +5,9 @@ namespace HrmApi.Domain.Enums
         FULL = 1,
         AM = 2,
         PM = 3,
+
+        /// <summary>Nghỉ theo giờ trong một ngày, dùng FromTime và ToTime.</summary>
+        HOURS = 4,
     }
 
 

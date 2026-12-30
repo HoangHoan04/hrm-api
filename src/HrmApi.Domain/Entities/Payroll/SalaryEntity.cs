@@ -111,6 +111,9 @@ namespace HrmApi.Domain.Entities.Payroll
         /// </summary>
         public string? PayslipFileUrl { get; set; }
 
+        /// <summary>Lần gần nhất gửi phiếu lương qua email thành công.</summary>
+        public DateTime? PayslipEmailedAt { get; set; }
+
         /// <summary>
         /// Ngày duyệt phiếu lương
         /// </summary>

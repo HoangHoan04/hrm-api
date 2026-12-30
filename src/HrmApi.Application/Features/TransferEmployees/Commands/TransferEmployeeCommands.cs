@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.DTOs.TransferEmployee;
 using HrmApi.Application.Mappings;
@@ -389,15 +390,17 @@ namespace HrmApi.Application.Features.TransferEmployees.Commands
         private readonly IApplicationDbContext _context;
         private readonly IActionLogService _actionLog;
         private readonly ICurrentUserService _currentUser;
+        private readonly IWorkflowEngine _workflow;
 
         public ApproveTransferEmployeeCommandHandler(
             IApplicationDbContext context,
             IActionLogService actionLog,
-            ICurrentUserService currentUser)
+            ICurrentUserService currentUser, IWorkflowEngine workflow)
         {
             _context = context;
             _actionLog = actionLog;
             _currentUser = currentUser;
+            _workflow = workflow;
         }
 
         public async Task<bool> Handle(ApproveTransferEmployeeCommand request, CancellationToken cancellationToken)
@@ -415,6 +418,11 @@ namespace HrmApi.Application.Features.TransferEmployees.Commands
             }
 
             object oldValue = TransferEmployeeMapper.ToLogObject(entity);
+            if (!await _workflow.DecideAsync(WorkflowEntityType.Transfer, entity.Id, approve: true, request.Note, cancellationToken))
+            {
+                return true;
+            }
+
             entity.Status = TransferStatus.Approved;
             entity.ApprovedBy = _currentUser.Username ?? _currentUser.UserCode ?? "System";
             entity.ApprovedDate = DateTime.UtcNow;
@@ -448,15 +456,17 @@ namespace HrmApi.Application.Features.TransferEmployees.Commands
         private readonly IApplicationDbContext _context;
         private readonly IActionLogService _actionLog;
         private readonly ICurrentUserService _currentUser;
+        private readonly IWorkflowEngine _workflow;
 
         public RejectTransferEmployeeCommandHandler(
             IApplicationDbContext context,
             IActionLogService actionLog,
-            ICurrentUserService currentUser)
+            ICurrentUserService currentUser, IWorkflowEngine workflow)
         {
             _context = context;
             _actionLog = actionLog;
             _currentUser = currentUser;
+            _workflow = workflow;
         }
 
         public async Task<bool> Handle(RejectTransferEmployeeCommand request, CancellationToken cancellationToken)
@@ -474,6 +484,8 @@ namespace HrmApi.Application.Features.TransferEmployees.Commands
             }
 
             object oldValue = TransferEmployeeMapper.ToLogObject(entity);
+            _ = await _workflow.DecideAsync(WorkflowEntityType.Transfer, entity.Id, approve: false, request.Note, cancellationToken);
+
             entity.Status = TransferStatus.Rejected;
             entity.ApprovedBy = _currentUser.Username ?? _currentUser.UserCode ?? "System";
             entity.ApprovedDate = DateTime.UtcNow;
@@ -528,7 +540,7 @@ namespace HrmApi.Application.Features.TransferEmployees.Commands
                 throw new BusinessException("Chỉ áp dụng đơn đã được duyệt.");
             }
 
-            if (!request.Force && entity.EffectiveDate.Date > DateTime.UtcNow.Date)
+            if (!request.Force && entity.EffectiveDate.Date > BusinessDateHelper.TodayUtc())
             {
                 throw new BusinessException("Chưa đến ngày hiệu lực. Bật Force nếu muốn áp dụng sớm.");
             }
@@ -572,7 +584,7 @@ namespace HrmApi.Application.Features.TransferEmployees.Commands
             employee.UpdatedAt = DateTime.UtcNow;
 
             entity.Status = TransferStatus.Applied;
-            entity.ActualEndDate = entity.TransferType == TransferType.Secondment ? null : DateTime.UtcNow.Date;
+            entity.ActualEndDate = entity.TransferType == TransferType.Secondment ? null : BusinessDateHelper.TodayUtc();
             entity.UpdatedAt = DateTime.UtcNow;
 
             _ = await _context.SaveChangesAsync(cancellationToken);

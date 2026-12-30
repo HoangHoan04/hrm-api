@@ -66,6 +66,11 @@ namespace HrmApi.Domain.Entities.Contract
         public bool IsActive { get; set; } = true;
 
         /// <summary>
+        /// Nội dung mẫu hợp đồng, có các chỗ điền {{...}}. Trống thì dùng mẫu có sẵn
+        /// </summary>
+        public string? TemplateContent { get; set; }
+
+        /// <summary>
         /// Thứ tự hiển thị trên danh sách chọn loại hợp đồng
         /// </summary>
         public int DisplayOrder { get; set; }

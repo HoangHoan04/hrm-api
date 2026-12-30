@@ -5,6 +5,7 @@ using HrmApi.Application.Common.Constants;
 using HrmApi.Application.DTOs.Mobile;
 using HrmApi.Application.DTOs.Salary;
 using HrmApi.Application.Features.Mobile;
+using HrmApi.Application.Features.Salaries;
 using HrmApi.Application.Features.Salaries.Queries;
 using HrmApi.WebApi.Authorization;
 using MediatR;
@@ -34,6 +35,12 @@ namespace HrmApi.WebApi.Controllers
             var result = await _mediator.Send(query);
             if (result == null) return NotFound("Không tìm thấy phiếu lương.");
             return Ok(result);
+        }
+
+        [HttpPost("payslip-link")]
+        public async Task<ActionResult<PayslipLinkDto>> PayslipLink([FromBody] CreateMyPayslipLinkCommand command)
+        {
+            return Ok(await _mediator.Send(command));
         }
 
         [HttpPost("payslip-html")]

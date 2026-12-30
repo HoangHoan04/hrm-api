@@ -1,3 +1,5 @@
+using HrmApi.Application.Common.Services;
+using HrmApi.Application.Common.Constants;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Common.Models;
 using HrmApi.Application.DTOs.Salary;
@@ -120,14 +122,17 @@ namespace HrmApi.Application.Features.Salaries.Queries
     public class GetSalariesPagedQueryHandler : IRequestHandler<GetSalariesPagedQuery, PagedResult<SalaryDto>>
     {
         private readonly IApplicationDbContext _context;
-        public GetSalariesPagedQueryHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public GetSalariesPagedQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<PagedResult<SalaryDto>> Handle(GetSalariesPagedQuery request, CancellationToken cancellationToken)
         {
-            IQueryable<SalaryEntity> query = _context.SalaryEntities.AsNoTracking();
+            IQueryable<SalaryEntity> query = await _context.SalaryEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.PayrollSalaryView, cancellationToken);
             query = request.IsDeleted.HasValue
                 ? query.Where(x => x.IsDeleted == request.IsDeleted.Value)
                 : query.Where(x => !x.IsDeleted);
@@ -200,14 +205,17 @@ namespace HrmApi.Application.Features.Salaries.Queries
     public class GetSalaryByIdQueryHandler : IRequestHandler<GetSalaryByIdQuery, SalaryDto?>
     {
         private readonly IApplicationDbContext _context;
-        public GetSalaryByIdQueryHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public GetSalaryByIdQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<SalaryDto?> Handle(GetSalaryByIdQuery request, CancellationToken cancellationToken)
         {
-            SalaryEntity? entity = await _context.SalaryEntities.AsNoTracking()
+            SalaryEntity? entity = await (await _context.SalaryEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.PayrollSalaryView, cancellationToken))
                 .FirstOrDefaultAsync(x => x.Id == request.Id && !x.IsDeleted, cancellationToken);
             if (entity == null)
             {
@@ -244,8 +252,7 @@ namespace HrmApi.Application.Features.Salaries.Queries
             IQueryable<SalaryEntity> query = _context.SalaryEntities.AsNoTracking()
                 .Where(x => !x.IsDeleted
                     && x.EmployeeId == employeeId
-                    && x.Status != SalaryStatus.Cancelled
-                    && x.Status != SalaryStatus.Draft);
+                    && (x.Status == SalaryStatus.Approved || x.Status == SalaryStatus.Paid));
 
             if (request.Year.HasValue)
             {
@@ -292,8 +299,7 @@ namespace HrmApi.Application.Features.Salaries.Queries
             IQueryable<SalaryEntity> query = _context.SalaryEntities.AsNoTracking()
                 .Where(x => !x.IsDeleted
                     && x.EmployeeId == employeeId
-                    && x.Status != SalaryStatus.Cancelled
-                    && x.Status != SalaryStatus.Draft);
+                    && (x.Status == SalaryStatus.Approved || x.Status == SalaryStatus.Paid));
 
             if (request.Id.HasValue && request.Id != Guid.Empty)
             {

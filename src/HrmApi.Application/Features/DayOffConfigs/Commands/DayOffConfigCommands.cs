@@ -66,6 +66,16 @@ namespace HrmApi.Application.Features.DayOffConfigs.Commands
                 throw new BusinessException("Số ngày mặc định/năm phải >= 0.");
             }
 
+            if (request.SeniorityStepYears is < 0 || request.CarryOverMaxDays is < 0)
+            {
+                throw new BusinessException("Số năm thâm niên và số ngày chuyển phép không được âm.");
+            }
+
+            if (request.CarryOverExpiryMonth is < 0 or > 12)
+            {
+                throw new BusinessException("Tháng hết hạn phép chuyển sang phải từ 1 đến 12.");
+            }
+
             bool exists = await _context.DayOffConfigEntities
                 .AnyAsync(x => x.Code.ToLower() == request.Code.Trim().ToLower()
                     && (!excludeId.HasValue || x.Id != excludeId.Value), cancellationToken);

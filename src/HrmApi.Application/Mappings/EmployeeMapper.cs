@@ -1,3 +1,5 @@
+using System.Text.Json;
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.DTOs.Employee;
 using HrmApi.Domain.Entities.Employee;
 using HrmApi.Domain.Enums;
@@ -39,6 +41,7 @@ namespace HrmApi.Application.Mappings
                 TaxCode = entity.TaxCode,
                 SocialInsuranceNumber = entity.SocialInsuranceNumber,
                 HealthInsuranceNumber = entity.HealthInsuranceNumber,
+                CustomData = entity.CustomData == null ? null : JsonDocument.Parse(entity.CustomData).RootElement,
                 Level = entity.Level,
                 WorkingMode = entity.WorkingMode,
                 ContractType = entity.ContractType,
@@ -197,6 +200,7 @@ namespace HrmApi.Application.Mappings
                 entity.TaxCode,
                 entity.SocialInsuranceNumber,
                 entity.HealthInsuranceNumber,
+                entity.CustomData,
                 entity.Level,
                 entity.WorkingMode,
                 entity.ContractType,
@@ -279,7 +283,7 @@ namespace HrmApi.Application.Mappings
 
         public static EmployeeFileDto ToFileDto(EmployeeFileEntity entity)
         {
-            DateTime today = DateTime.UtcNow.Date;
+            DateTime today = BusinessDateHelper.TodayUtc();
             return new()
             {
                 Id = entity.Id,
@@ -367,6 +371,9 @@ namespace HrmApi.Application.Mappings
         public string? TaxCode { get; set; }
         public string? SocialInsuranceNumber { get; set; }
         public string? HealthInsuranceNumber { get; set; }
+
+        /// <summary>Trường tùy chỉnh khai ở Core. Không gửi thì giữ giá trị cũ.</summary>
+        public Dictionary<string, JsonElement>? CustomData { get; set; }
         public string? Level { get; set; }
         public string? WorkingMode { get; set; }
         public string? ContractType { get; set; }

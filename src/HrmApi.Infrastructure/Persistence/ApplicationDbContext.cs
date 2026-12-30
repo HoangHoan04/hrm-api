@@ -2,6 +2,7 @@ using HrmApi.Application.Common.Interfaces;
 using HrmApi.Domain.Entities.Asset;
 using HrmApi.Domain.Entities.AuditLog;
 using HrmApi.Domain.Entities.Contract;
+using HrmApi.Domain.Entities.Core;
 using HrmApi.Domain.Entities.Discipline;
 using HrmApi.Domain.Entities.Employee;
 using HrmApi.Domain.Entities.EmployeeMovement;
@@ -9,6 +10,7 @@ using HrmApi.Domain.Entities.Leave;
 using HrmApi.Domain.Entities.Notification;
 using HrmApi.Domain.Entities.Organization;
 using HrmApi.Domain.Entities.Payroll;
+using HrmApi.Domain.Entities.Process;
 using HrmApi.Domain.Entities.Performance;
 using HrmApi.Domain.Entities.Permission;
 using HrmApi.Domain.Entities.Recruitment;
@@ -57,6 +59,25 @@ namespace HrmApi.Infrastructure.Persistence
 
         public DbSet<SalaryConfigEntity> SalaryConfigEntities { get; set; }
         public DbSet<SalaryEntity> SalaryEntities { get; set; }
+        public DbSet<EContractConfigEntity> EContractConfigEntities { get; set; }
+        public DbSet<ProcessTemplateEntity> ProcessTemplateEntities { get; set; }
+        public DbSet<ProcessTemplateItemEntity> ProcessTemplateItemEntities { get; set; }
+        public DbSet<EmployeeProcessEntity> EmployeeProcessEntities { get; set; }
+        public DbSet<EmployeeProcessTaskEntity> EmployeeProcessTaskEntities { get; set; }
+        public DbSet<SalaryFormulaEntity> SalaryFormulaEntities { get; set; }
+        public DbSet<PieceRateEntity> PieceRateEntities { get; set; }
+        public DbSet<PieceWorkEntity> PieceWorkEntities { get; set; }
+        public DbSet<CommissionEntity> CommissionEntities { get; set; }
+        public DbSet<ShiftDemandEntity> ShiftDemandEntities { get; set; }
+        public DbSet<ShiftRegistrationEntity> ShiftRegistrationEntities { get; set; }
+        public DbSet<ShiftSwapEntity> ShiftSwapEntities { get; set; }
+        public DbSet<PunchLogEntity> PunchLogEntities { get; set; }
+        public DbSet<PunchAlertEntity> PunchAlertEntities { get; set; }
+        public DbSet<ExpenseClaimEntity> ExpenseClaimEntities { get; set; }
+        public DbSet<ExpenseItemEntity> ExpenseItemEntities { get; set; }
+        public DbSet<ExpenseLimitEntity> ExpenseLimitEntities { get; set; }
+        public DbSet<SalaryInquiryEntity> SalaryInquiryEntities { get; set; }
+        public DbSet<SalaryInquiryMessageEntity> SalaryInquiryMessageEntities { get; set; }
         public DbSet<SalaryLineItemEntity> SalaryLineItemEntities { get; set; }
         public DbSet<AllowanceEntity> AllowanceEntities { get; set; }
         public DbSet<AdvanceEntity> AdvanceEntities { get; set; }
@@ -131,6 +152,8 @@ namespace HrmApi.Infrastructure.Persistence
         public DbSet<WorkflowInstanceEntity> WorkflowInstanceEntities { get; set; }
         public DbSet<WorkflowTaskEntity> WorkflowTaskEntities { get; set; }
         public DbSet<WorkflowFormTemplateEntity> WorkflowFormTemplateEntities { get; set; }
+        public DbSet<CoreLoginEntity> CoreLoginEntities => Set<CoreLoginEntity>();
+        public DbSet<CoreDecisionEntity> CoreDecisionEntities => Set<CoreDecisionEntity>();
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
@@ -143,6 +166,8 @@ namespace HrmApi.Infrastructure.Persistence
             EnsureUtcDateTimes();
             return base.SaveChanges(acceptAllChangesOnSuccess);
         }
+
+        public void ClearTracked() => ChangeTracker.Clear();
 
         private void EnsureUtcDateTimes()
         {
@@ -191,6 +216,30 @@ namespace HrmApi.Infrastructure.Persistence
             ConfigureSettings(modelBuilder);
             ConfigureWorkflow(modelBuilder);
             ConfigureAudit(modelBuilder);
+            ConfigureCore(modelBuilder);
+        }
+
+        private static void ConfigureCore(ModelBuilder modelBuilder)
+        {
+            _ = modelBuilder.Entity<CoreLoginEntity>(entity =>
+            {
+                _ = entity.Property(x => x.StateHash).HasMaxLength(64);
+                _ = entity.Property(x => x.BrowserHash).HasMaxLength(64);
+                _ = entity.Property(x => x.TicketHash).HasMaxLength(64);
+                _ = entity.Property(x => x.Nonce).HasMaxLength(100);
+                _ = entity.Property(x => x.CodeVerifier).HasMaxLength(100);
+                _ = entity.Property(x => x.ReturnUrl).HasMaxLength(500);
+                _ = entity.Property(x => x.CoreSessionId).HasMaxLength(100);
+                _ = entity.HasIndex(x => x.StateHash).IsUnique();
+                _ = entity.HasIndex(x => x.TicketHash);
+                _ = entity.HasIndex(x => x.ExpiresAt);
+            });
+
+            _ = modelBuilder.Entity<CoreDecisionEntity>(entity =>
+            {
+                _ = entity.Property(x => x.Key).HasMaxLength(200);
+                _ = entity.HasIndex(x => new { x.UserId, x.Key }).IsUnique();
+            });
         }
 
         private static void ConfigureOrganization(ModelBuilder modelBuilder)
@@ -353,6 +402,8 @@ namespace HrmApi.Infrastructure.Persistence
         {
             _ = modelBuilder.Entity<EmployeeEntity>(entity =>
             {
+                _ = entity.Property(e => e.CustomData).HasColumnType("jsonb");
+
                 _ = entity.HasOne(e => e.Company)
                     .WithMany(c => c.EmployeeEntities)
                     .HasForeignKey(e => e.CompanyId)
@@ -615,6 +666,10 @@ namespace HrmApi.Infrastructure.Persistence
                 _ = entity.HasIndex(u => u.Username)
                     .IsUnique()
                     .HasDatabaseName("IX_UserEntities_Username");
+
+                _ = entity.Property(u => u.CoreUserId).HasMaxLength(100);
+                _ = entity.Property(u => u.CoreStatus).HasMaxLength(20);
+                _ = entity.HasIndex(u => u.CoreUserId).IsUnique().HasFilter("\"IsDeleted\" = FALSE");
             });
 
             _ = modelBuilder.Entity<RoleEntity>(entity =>
@@ -675,6 +730,7 @@ namespace HrmApi.Infrastructure.Persistence
                     .OnDelete(DeleteBehavior.Cascade);
 
                 _ = entity.HasIndex(t => t.RefreshTokenHash);
+                _ = entity.Property(t => t.CoreSessionId).HasMaxLength(100);
             });
         }
 
@@ -958,6 +1014,87 @@ namespace HrmApi.Infrastructure.Persistence
                 _ = entity.HasIndex(x => new { x.EmployeeId, x.Year, x.Month }).IsUnique();
                 _ = entity.HasIndex(x => x.PeriodCode);
                 _ = entity.HasIndex(x => x.Status);
+            });
+
+            _ = modelBuilder.Entity<ContractEntity>().HasIndex(x => x.ESignRef);
+            _ = modelBuilder.Entity<ProcessTemplateEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.PositionMaster).WithMany().HasForeignKey(x => x.PositionMasterId).OnDelete(DeleteBehavior.SetNull);
+                _ = entity.HasMany(x => x.Items).WithOne(x => x.Template).HasForeignKey(x => x.TemplateId).OnDelete(DeleteBehavior.Cascade);
+            });
+            _ = modelBuilder.Entity<EmployeeProcessEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasMany(x => x.Tasks).WithOne(x => x.Process).HasForeignKey(x => x.ProcessId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasIndex(x => new { x.EmployeeId, x.Kind, x.AnchorDate }).IsUnique().HasFilter("\"IsDeleted\" = false");
+            });
+            _ = modelBuilder.Entity<EmployeeProcessTaskEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.AssigneeEmployee).WithMany().HasForeignKey(x => x.AssigneeEmployeeId).OnDelete(DeleteBehavior.SetNull);
+                _ = entity.HasIndex(x => new { x.DoneAt, x.DueDate });
+            });
+
+            _ = modelBuilder.Entity<SalaryFormulaEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.SalaryConfig).WithMany().HasForeignKey(x => x.SalaryConfigId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasIndex(x => x.Code);
+            });
+            _ = modelBuilder.Entity<PieceRateEntity>(entity => _ = entity.HasIndex(x => x.Code));
+            _ = modelBuilder.Entity<PieceWorkEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasOne(x => x.PieceRate).WithMany().HasForeignKey(x => x.PieceRateId).OnDelete(DeleteBehavior.Restrict);
+                _ = entity.HasIndex(x => new { x.WorkDate, x.EmployeeId });
+            });
+            _ = modelBuilder.Entity<CommissionEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasIndex(x => new { x.Year, x.Month, x.EmployeeId });
+            });
+
+            _ = modelBuilder.Entity<ShiftDemandEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.ShiftMaster).WithMany().HasForeignKey(x => x.ShiftMasterId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasOne(x => x.Department).WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.Cascade);
+            });
+            _ = modelBuilder.Entity<ShiftRegistrationEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasOne(x => x.ShiftMaster).WithMany().HasForeignKey(x => x.ShiftMasterId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasIndex(x => new { x.WorkDate, x.EmployeeId });
+            });
+            _ = modelBuilder.Entity<ShiftSwapEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasOne(x => x.PeerEmployee).WithMany().HasForeignKey(x => x.PeerEmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasIndex(x => x.Status);
+            });
+            _ = modelBuilder.Entity<PunchLogEntity>(entity =>
+            {
+                _ = entity.HasIndex(x => new { x.EmployeeId, x.At });
+                _ = entity.HasIndex(x => new { x.DeviceId, x.WorkDate });
+            });
+            _ = modelBuilder.Entity<PunchAlertEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasIndex(x => new { x.Status, x.WorkDate });
+            });
+            _ = modelBuilder.Entity<ExpenseClaimEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasMany(x => x.Items).WithOne(x => x.Claim).HasForeignKey(x => x.ClaimId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasIndex(x => new { x.Status, x.PayYear, x.PayMonth });
+            });
+            _ = modelBuilder.Entity<ExpenseLimitEntity>(entity =>
+                _ = entity.HasOne(x => x.PositionMaster).WithMany().HasForeignKey(x => x.PositionMasterId).OnDelete(DeleteBehavior.Cascade));
+
+            _ = modelBuilder.Entity<SalaryInquiryEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.Salary).WithMany().HasForeignKey(x => x.SalaryId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasMany(x => x.Messages).WithOne(x => x.Inquiry).HasForeignKey(x => x.InquiryId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasIndex(x => new { x.Status, x.LastMessageAt });
             });
 
             _ = modelBuilder.Entity<SalaryLineItemEntity>(entity =>

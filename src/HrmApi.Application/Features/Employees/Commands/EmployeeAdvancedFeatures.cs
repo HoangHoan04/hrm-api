@@ -1,3 +1,6 @@
+using HrmApi.Application.Common.Services;
+using HrmApi.Application.Common.Constants;
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.DTOs.Employee;
 using HrmApi.Application.Mappings;
@@ -76,7 +79,7 @@ namespace HrmApi.Application.Features.Employees.Commands
 
             if (status is EmployeeWorkStatus.Resigned or EmployeeWorkStatus.Retired)
             {
-                employee.ResignationDate = request.ResignationDate ?? DateTime.UtcNow.Date;
+                employee.ResignationDate = request.ResignationDate ?? BusinessDateHelper.TodayUtc();
                 employee.ResignationReason = string.IsNullOrWhiteSpace(request.ResignationReason)
                     ? employee.ResignationReason
                     : request.ResignationReason.Trim();
@@ -196,9 +199,14 @@ namespace HrmApi.Application.Features.Employees.Commands
     {
         private readonly IApplicationDbContext _context;
 
-        public GetEmployeeChangeTimelineQueryHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        private readonly ICurrentUserService _currentUser;
+
+        public GetEmployeeChangeTimelineQueryHandler(IApplicationDbContext context, IDataScopeService dataScope, ICurrentUserService currentUser)
         {
             _context = context;
+            _dataScope = dataScope;
+            _currentUser = currentUser;
         }
 
         public async Task<List<EmployeeChangeTimelineItemDto>> Handle(
@@ -215,7 +223,7 @@ namespace HrmApi.Application.Features.Employees.Commands
 
             EmployeeEntity? employee = await _context.EmployeeEntities.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Id == request.EmployeeId, cancellationToken);
-            if (employee == null)
+            if (employee == null || !await _context.CanViewEmployeeAsync(employee.Id, _dataScope, PermissionCodes.HrEmployeeView, cancellationToken))
             {
                 return items;
             }
@@ -230,8 +238,9 @@ namespace HrmApi.Application.Features.Employees.Commands
                 RefType = "EmployeeEntity",
             });
 
+            bool canViewSalary = _currentUser.HasPermission(PermissionCodes.PayrollSalaryView);
             List<EmployeeSalaryHistoryEntity> salaries = await _context.EmployeeSalaryHistoryEntities.AsNoTracking()
-                .Where(x => x.EmployeeId == request.EmployeeId && !x.IsDeleted)
+                .Where(x => canViewSalary && x.EmployeeId == request.EmployeeId && !x.IsDeleted)
                 .OrderByDescending(x => x.EffectiveDate)
                 .Take(take)
                 .ToListAsync(cancellationToken);
@@ -357,7 +366,7 @@ namespace HrmApi.Application.Features.Employees.Commands
             CancellationToken cancellationToken)
         {
             int days = request.DaysAhead < 0 ? 0 : request.DaysAhead;
-            DateTime today = DateTime.UtcNow.Date;
+            DateTime today = BusinessDateHelper.TodayUtc();
             DateTime until = today.AddDays(days);
 
             var query =

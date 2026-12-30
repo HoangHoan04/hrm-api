@@ -34,6 +34,9 @@ namespace HrmApi.Domain.Entities.Timekeeping
         /// </summary>
         public int AllowedRadiusMeters { get; set; } = 200;
 
+        /// <summary>Từ chối lượt chấm công khi điện thoại báo vị trí giả; tắt thì chỉ ghi cảnh báo.</summary>
+        public bool BlockMockedLocation { get; set; } = true;
+
         /// <summary>
         /// Số phút ân hạn đi trễ
         /// </summary>

@@ -8,6 +8,8 @@ namespace HrmApi.Domain.Enums
         public const string Discipline = "DISCIPLINE";
         public const string RecruitmentRequest = "RECRUITMENT_REQUEST";
         public const string Complaint = "COMPLAINT";
+        public const string ShiftSwap = "SHIFT_SWAP";
+        public const string Expense = "EXPENSE";
     }
 
     public static class WorkflowApproverResolver

@@ -1,5 +1,9 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Text;
 using HrmApi.Application.Common.Interfaces;
+using HrmApi.Application.Features.Auth;
+using HrmApi.Application.Features.Core;
 using HrmApi.Infrastructure.Persistence;
 using HrmApi.Infrastructure.Security;
 using HrmApi.Infrastructure.Services;
@@ -37,17 +41,28 @@ namespace HrmApi.Infrastructure
             services.AddScoped<IPasswordHasherService, PasswordHasherService>();
             services.AddSingleton<IAccessTokenService, JwtTokenService>();
             services.AddScoped<IEmailService, EmailService>();
+            services.AddSingleton<IPayslipPdfRenderer, PayslipPdfRenderer>();
+            services.AddScoped<HrmApi.Application.Features.Salaries.PayslipBuilder>();
             services.AddScoped<INotificationService, NotificationService>();
+            services.AddScoped<ISoftDeletePurger, SoftDeletePurger>();
             services.AddHttpClient(nameof(UploadFileService));
             services.AddScoped<IUploadFileService, UploadFileService>();
 
             services.AddSingleton<ISecretProtector, AesSecretProtector>();
             services.AddSingleton<ISsoIdentityProvider, SsoIdentityProvider>();
+            services.AddSingleton<IDocumentPdfRenderer, DocumentPdfRenderer>();
+            services.AddHttpClient<HrmApi.Application.Features.EContracts.IEContractClient, EContractClient>(client => client.Timeout = TimeSpan.FromSeconds(60));
             services.AddHttpClient<ISmsSender, SmsSender>(client => client.Timeout = TimeSpan.FromSeconds(20));
             services.AddHttpClient<IZaloSender, ZaloSender>(client => client.Timeout = TimeSpan.FromSeconds(20));
             services.AddHttpClient(OutboxDispatcher.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(20))
                 .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
             services.AddScoped<IOutboxDispatcher, OutboxDispatcher>();
+
+            services.AddSingleton(configuration.GetSection("Core").Get<CoreOptions>() ?? new CoreOptions());
+            services.AddHttpClient(CoreClient.HttpClient, client => client.Timeout = TimeSpan.FromSeconds(10));
+            services.AddSingleton(TimeProvider.System);
+            services.AddSingleton<ICoreClient, CoreClient>();
+            services.AddScoped<IReadOnlySql, ReadOnlySql>();
             services.AddScoped<NotificationFanout>();
             // Tài khoản đăng nhập được tạo trực tiếp trong DB HRM (không còn gọi sang AuthApi/cổng SSO).
             services.AddScoped<IAuthProvisioningService, LocalAuthProvisioningService>();
@@ -91,7 +106,19 @@ namespace HrmApi.Infrastructure
                             context.Token = accessToken;
                         }
                         return Task.CompletedTask;
-                    }
+                    },
+                    // Token sống nhiều giờ, nên khóa tài khoản hoặc hủy phiên phải có hiệu lực ngay ở lần gọi kế tiếp
+                    OnTokenValidated = async context =>
+                    {
+                        var db = context.HttpContext.RequestServices.GetRequiredService<IApplicationDbContext>();
+                        var user = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                        var session = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sid)?.Value ?? context.Principal?.FindFirst(ClaimTypes.Sid)?.Value;
+                        if (!Guid.TryParse(user, out var userId) || !Guid.TryParse(session, out var sessionId)
+                            || !await SessionService.IsAliveAsync(db, userId, sessionId, context.HttpContext.RequestAborted))
+                        {
+                            context.Fail("Phiên đăng nhập đã bị hủy.");
+                        }
+                    },
                 };
             });
 

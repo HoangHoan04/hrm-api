@@ -1,3 +1,4 @@
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Mappings;
 using HrmApi.Domain.Entities.Organization;
@@ -64,6 +65,11 @@ namespace HrmApi.Application.Features.Branches.Commands
             if (string.IsNullOrWhiteSpace(request.Name))
             {
                 throw new BusinessException("Tên chi nhánh là bắt buộc.");
+            }
+
+            if (request.MinimumWageRegion is int region && !VietnamMinimumWage.IsValidRegion(region))
+            {
+                throw new BusinessException("Vùng lương tối thiểu phải từ 1 đến 4.");
             }
 
             bool exists = await context.BranchEntities

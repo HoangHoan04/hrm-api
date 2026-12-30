@@ -1,5 +1,6 @@
 using HrmApi.Application.Common.Constants;
 using HrmApi.Application.Common.Interfaces;
+using HrmApi.Application.Features.Core;
 using HrmApi.Application.Mappings;
 using HrmApi.Domain.Entities.Employee;
 using HrmApi.Domain.Entities.Permission;
@@ -21,14 +22,17 @@ namespace HrmApi.Application.Features.Employees.Commands
         private readonly ICurrentUserService _currentUser;
         private readonly IAuthProvisioningService _authProvisioning;
         private readonly IWebhookDeliveryService _webhooks;
+        private readonly CustomFieldService _customFields;
 
         public CreateEmployeeCommandHandler(
             IApplicationDbContext context,
             IActionLogService actionLog,
             ICurrentUserService currentUser,
             IAuthProvisioningService authProvisioning,
-            IWebhookDeliveryService webhooks)
+            IWebhookDeliveryService webhooks,
+            CustomFieldService customFields)
         {
+            _customFields = customFields;
             _context = context;
             _actionLog = actionLog;
             _currentUser = currentUser;
@@ -47,6 +51,7 @@ namespace HrmApi.Application.Features.Employees.Commands
             };
 
             EmployeeMapper.ApplyCommandFields(employee, request);
+            employee.CustomData = await _customFields.ApplyAsync(CustomEntities.Employee, request.CustomData, employee.CustomData, cancellationToken);
 
             _ = _context.EmployeeEntities.Add(employee);
             _ = await _context.SaveChangesAsync(cancellationToken);
@@ -232,13 +237,16 @@ namespace HrmApi.Application.Features.Employees.Commands
         private readonly IActionLogService _actionLog;
         private readonly IAuthProvisioningService _authProvisioning;
         private readonly IWebhookDeliveryService _webhooks;
+        private readonly CustomFieldService _customFields;
 
         public UpdateEmployeeCommandHandler(
             IApplicationDbContext context,
             IActionLogService actionLog,
             IAuthProvisioningService authProvisioning,
-            IWebhookDeliveryService webhooks)
+            IWebhookDeliveryService webhooks,
+            CustomFieldService customFields)
         {
+            _customFields = customFields;
             _context = context;
             _actionLog = actionLog;
             _authProvisioning = authProvisioning;
@@ -260,6 +268,7 @@ namespace HrmApi.Application.Features.Employees.Commands
             object oldValue = EmployeeMapper.ToLogObject(employee);
 
             EmployeeMapper.ApplyCommandFields(employee, request);
+            employee.CustomData = await _customFields.ApplyAsync(CustomEntities.Employee, request.CustomData, employee.CustomData, cancellationToken);
             employee.UpdatedAt = DateTime.UtcNow;
 
             _ = await _context.SaveChangesAsync(cancellationToken);

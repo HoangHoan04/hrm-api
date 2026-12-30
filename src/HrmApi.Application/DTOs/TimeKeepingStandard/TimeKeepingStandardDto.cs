@@ -8,6 +8,7 @@ namespace HrmApi.Application.DTOs.TimeKeepingStandard
         public Guid? CompanyId { get; set; }
         public string? CompanyName { get; set; }
         public int AllowedRadiusMeters { get; set; }
+        public bool BlockMockedLocation { get; set; }
         public int LateGraceMinutes { get; set; }
         public int EarlyLeaveGraceMinutes { get; set; }
         public TimeSpan NightStartTime { get; set; }

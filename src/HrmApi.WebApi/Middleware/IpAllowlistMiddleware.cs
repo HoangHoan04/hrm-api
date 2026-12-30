@@ -50,7 +50,12 @@ namespace HrmApi.WebApi.Middleware
         private static bool IsAuthBypassPath(string path)
         {
             return path.StartsWith("/api/v1/mobile/auth/", StringComparison.OrdinalIgnoreCase)
-                || path.StartsWith("/api/v1/admin/auth/", StringComparison.OrdinalIgnoreCase);
+                || path.StartsWith("/api/v1/admin/auth/", StringComparison.OrdinalIgnoreCase)
+                // Máy chủ Core gọi bằng token do Core ký; đăng nhập qua Core cũng như các đường đăng nhập ở trên
+                || path.StartsWith("/api/core/v1/", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/api/v1/core/v1/", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/api/auth/core/", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/api/v1/auth/core/", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsLocalhost(IPAddress? ip)

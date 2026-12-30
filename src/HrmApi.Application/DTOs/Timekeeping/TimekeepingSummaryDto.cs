@@ -22,5 +22,11 @@ namespace HrmApi.Application.DTOs.Timekeeping
         public int TotalEarlyMinutes { get; set; }
         public int TotalOtMinutes { get; set; }
         public int TotalNightMinutes { get; set; }
+        public int OtDayOffMinutes { get; set; }
+        public int OtHolidayMinutes { get; set; }
+        public decimal PaidDays { get; set; }
+        public decimal PaidLeaveDays { get; set; }
+        public decimal UnpaidLeaveDays { get; set; }
+        public decimal HolidayDays { get; set; }
     }
 }

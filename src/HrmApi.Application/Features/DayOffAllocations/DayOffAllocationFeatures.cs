@@ -20,6 +20,9 @@ namespace HrmApi.Application.Features.DayOffAllocations
         public string? EmployeeCode { get; set; }
         public int Year { get; set; }
         public decimal AllocatedDays { get; set; }
+        public decimal SeniorityDays { get; set; }
+        public decimal CarriedDays { get; set; }
+        public DateOnly? CarryExpiresOn { get; set; }
         public decimal UsedDays { get; set; }
         public decimal RemainingDays { get; set; }
         public decimal PendingDays { get; set; }
@@ -84,6 +87,12 @@ namespace HrmApi.Application.Features.DayOffAllocations
                 .Where(x => cfgIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
 
+            Dictionary<int, Dictionary<(Guid EmployeeId, Guid ConfigId), List<(DateOnly Date, decimal Days)>>> leaves = [];
+            foreach (int year in rows.Select(x => x.Year).Distinct())
+            {
+                leaves[year] = await LeaveBalanceHelper.LoadLeavesAsync(_context, empIds, year, null, cancellationToken);
+            }
+
             List<DayOffAllocationDto> result = [];
             foreach (DayOffConfigEmployeeEntity row in rows)
             {
@@ -96,7 +105,7 @@ namespace HrmApi.Application.Features.DayOffAllocations
                         && x.DayOffConfigId == row.DayOffConfigId
                         && !x.IsDeleted
                         && x.Status == DayOffStatus.PENDING
-                        && x.FromDate <= ye && x.ToDate >= ys)
+                        && x.FromDate <= ye && x.FromDate >= ys)
                     .SumAsync(x => x.TotalDays, cancellationToken);
 
                 result.Add(new DayOffAllocationDto
@@ -109,8 +118,13 @@ namespace HrmApi.Application.Features.DayOffAllocations
                     EmployeeCode = emp?.Code,
                     Year = row.Year,
                     AllocatedDays = row.AllocatedDays,
+                    SeniorityDays = row.SeniorityDays,
+                    CarriedDays = row.CarriedDays,
+                    CarryExpiresOn = row.CarryExpiresOn,
                     UsedDays = row.UsedDays,
-                    RemainingDays = Math.Max(0, row.AllocatedDays - row.UsedDays - pending),
+                    RemainingDays = LeaveBalanceHelper
+                        .Create(row, null, leaves[row.Year].GetValueOrDefault((row.EmployeeId, row.DayOffConfigId)))
+                        .RemainingOn(LeaveBalanceHelper.AsOf(row.Year)),
                     PendingDays = pending,
                     Note = row.Note,
                 });
@@ -125,7 +139,11 @@ namespace HrmApi.Application.Features.DayOffAllocations
         public Guid EmployeeId { get; set; }
         public Guid DayOffConfigId { get; set; }
         public int Year { get; set; }
-        public decimal AllocatedDays { get; set; }
+
+        /// <summary>Để trống là theo số ngày mặc định của loại nghỉ. 0 là không cấp.</summary>
+        public decimal? AllocatedDays { get; set; }
+        public decimal? CarriedDays { get; set; }
+        public DateOnly? CarryExpiresOn { get; set; }
         public string? Note { get; set; }
     }
 
@@ -163,8 +181,8 @@ namespace HrmApi.Application.Features.DayOffAllocations
                 throw new BusinessException("Cấu hình nghỉ không tồn tại.");
             }
 
-            decimal allocatedDays = request.AllocatedDays > 0 ? request.AllocatedDays : cfg.DefaultDaysPerYear;
-            if (allocatedDays < 0)
+            decimal allocatedDays = request.AllocatedDays ?? cfg.DefaultDaysPerYear;
+            if (allocatedDays < 0 || request.CarriedDays is < 0)
             {
                 throw new BusinessException("Số ngày cấp phải >= 0.");
             }
@@ -197,7 +215,15 @@ namespace HrmApi.Application.Features.DayOffAllocations
             }
 
             entity.AllocatedDays = allocatedDays;
-            entity.RemainingDays = Math.Max(0, entity.AllocatedDays - entity.UsedDays);
+            entity.SeniorityDays = Math.Min(entity.SeniorityDays, allocatedDays);
+            if (request.CarriedDays.HasValue)
+            {
+                entity.CarriedDays = request.CarriedDays.Value;
+                entity.CarryExpiresOn = request.CarriedDays > 0 ? request.CarryExpiresOn : null;
+            }
+
+            entity.AllocatedAt = DateTime.UtcNow;
+            LeaveBalanceHelper.SetUsed(entity, entity.UsedDays);
             entity.Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
             entity.UpdatedAt = DateTime.UtcNow;
             entity.UpdatedBy = _currentUser.UserId;
@@ -213,10 +239,12 @@ namespace HrmApi.Application.Features.DayOffAllocations
     {
         private readonly IApplicationDbContext _context;
         private readonly ICurrentUserService _currentUser;
-        public PreviewLeaveDaysQueryHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+        private readonly IAttendanceRuleService _rules;
+        public PreviewLeaveDaysQueryHandler(IApplicationDbContext context, ICurrentUserService currentUser, IAttendanceRuleService rules)
         {
             _context = context;
             _currentUser = currentUser;
+            _rules = rules;
         }
 
         public async Task<PreviewLeaveDaysDto> Handle(PreviewLeaveDaysQuery request, CancellationToken cancellationToken)
@@ -227,9 +255,9 @@ namespace HrmApi.Application.Features.DayOffAllocations
             }
 
             Guid? companyId = request.CompanyId;
-            if (!companyId.HasValue)
+            Guid? employeeId = request.EmployeeId;
+            if (!companyId.HasValue || request.Session == LeaveSession.HOURS)
             {
-                Guid? employeeId = request.EmployeeId;
                 if (!employeeId.HasValue || employeeId == Guid.Empty)
                 {
                     try
@@ -245,7 +273,7 @@ namespace HrmApi.Application.Features.DayOffAllocations
 
                 if (employeeId.HasValue)
                 {
-                    companyId = await _context.EmployeeEntities.AsNoTracking()
+                    companyId ??= await _context.EmployeeEntities.AsNoTracking()
                         .Where(x => x.Id == employeeId)
                         .Select(x => x.CompanyId)
                         .FirstOrDefaultAsync(cancellationToken);
@@ -256,9 +284,24 @@ namespace HrmApi.Application.Features.DayOffAllocations
             decimal total = await LeaveDayCalculator.CountWorkingDaysAsync(
                 _context, request.FromDate, request.ToDate, companyId, request.Session, cancellationToken);
 
+            decimal? hours = null;
+            if (request.Session == LeaveSession.HOURS)
+            {
+                if (request.FromDate != request.ToDate || !request.FromTime.HasValue || !request.ToTime.HasValue)
+                {
+                    throw new BusinessException("Nghỉ theo giờ cần một ngày, giờ bắt đầu và giờ kết thúc.");
+                }
+
+                EmployeeEntity employee = await _rules.ResolveEmployeeAsync(employeeId ?? Guid.Empty, cancellationToken);
+                (hours, decimal days) = await _rules.MeasureHourlyLeaveAsync(
+                    employee, request.FromDate, request.FromTime.Value, request.ToTime.Value, cancellationToken);
+                total = Math.Min(total, days);
+            }
+
             return new PreviewLeaveDaysDto
             {
                 TotalDays = total,
+                TotalHours = hours,
                 SaturdayPolicy = policy,
                 Session = request.Session,
                 FromDate = request.FromDate,
@@ -294,6 +337,9 @@ namespace HrmApi.Application.Features.DayOffAllocations
         public string? DepartmentName { get; set; }
         public int Year { get; set; }
         public decimal AllocatedDays { get; set; }
+        public decimal SeniorityDays { get; set; }
+        public decimal CarriedDays { get; set; }
+        public DateOnly? CarryExpiresOn { get; set; }
         public decimal UsedDays { get; set; }
         public decimal RemainingDays { get; set; }
         public decimal PendingDays { get; set; }
@@ -315,7 +361,7 @@ namespace HrmApi.Application.Features.DayOffAllocations
             GetLeaveBalanceReportQuery request,
             CancellationToken cancellationToken)
         {
-            int year = request.Year ?? DateTime.UtcNow.Year;
+            int year = request.Year ?? BusinessDateHelper.Today().Year;
             DateOnly expiresOn = new(year, 12, 31);
 
             if (request.ExpiringBefore.HasValue && expiresOn >= request.ExpiringBefore.Value)
@@ -400,7 +446,7 @@ namespace HrmApi.Application.Features.DayOffAllocations
                     && empIds.Contains(x.EmployeeId)
                     && x.DayOffConfigId.HasValue
                     && cfgIds.Contains(x.DayOffConfigId.Value)
-                    && x.FromDate <= ye && x.ToDate >= ys)
+                    && x.FromDate <= ye && x.FromDate >= ys)
                 .GroupBy(x => new { x.EmployeeId, ConfigId = x.DayOffConfigId!.Value })
                 .Select(g => new { g.Key.EmployeeId, g.Key.ConfigId, Pending = g.Sum(x => x.TotalDays) })
                 .ToListAsync(cancellationToken);
@@ -442,16 +488,20 @@ namespace HrmApi.Application.Features.DayOffAllocations
                 .Where(x => cfgIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
 
-            DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+            DateOnly today = BusinessDateHelper.Today();
             DateOnly soonThreshold = today.AddDays(60);
 
+            Dictionary<(Guid EmployeeId, Guid ConfigId), List<(DateOnly Date, decimal Days)>> leaves =
+                await LeaveBalanceHelper.LoadLeavesAsync(_context, empIds, expiresOn.Year, null, cancellationToken);
             List<LeaveBalanceReportDto> result = [];
             foreach (DayOffConfigEmployeeEntity row in rows)
             {
                 _ = empMap.TryGetValue(row.EmployeeId, out var emp);
                 _ = configs.TryGetValue(row.DayOffConfigId, out string? cfgName);
                 _ = pendingMap.TryGetValue((row.EmployeeId, row.DayOffConfigId), out decimal pending);
-                decimal remaining = Math.Max(0, row.AllocatedDays - row.UsedDays - pending);
+                decimal remaining = LeaveBalanceHelper
+                    .Create(row, null, leaves.GetValueOrDefault((row.EmployeeId, row.DayOffConfigId)))
+                    .RemainingOn(LeaveBalanceHelper.AsOf(row.Year));
 
                 result.Add(new LeaveBalanceReportDto
                 {
@@ -468,6 +518,9 @@ namespace HrmApi.Application.Features.DayOffAllocations
                     DepartmentName = emp?.DepartmentId is Guid did && deptMap.TryGetValue(did, out string? dn) ? dn : null,
                     Year = row.Year,
                     AllocatedDays = row.AllocatedDays,
+                    SeniorityDays = row.SeniorityDays,
+                    CarriedDays = row.CarriedDays,
+                    CarryExpiresOn = row.CarryExpiresOn,
                     UsedDays = row.UsedDays,
                     RemainingDays = remaining,
                     PendingDays = pending,

@@ -53,6 +53,7 @@ namespace HrmApi.Application.Mappings
                 InsuranceSalary = entity.InsuranceSalary,
                 Currency = entity.Currency,
                 PayslipFileUrl = entity.PayslipFileUrl,
+                PayslipEmailedAt = entity.PayslipEmailedAt,
                 ApprovedDate = entity.ApprovedDate,
                 ApprovedBy = entity.ApprovedBy,
                 PaidDate = entity.PaidDate,
@@ -79,6 +80,7 @@ namespace HrmApi.Application.Mappings
                 ItemName = entity.ItemName,
                 Amount = entity.Amount,
                 DisplayOrder = entity.DisplayOrder,
+                IsTaxable = entity.IsTaxable,
                 Note = entity.Note
             };
         }
@@ -127,6 +129,9 @@ namespace HrmApi.Application.Mappings
         public string? ItemName { get; set; }
         public decimal? Amount { get; set; }
         public int? DisplayOrder { get; set; }
+
+        /// <summary>Trống thì giữ như dòng cùng mã đang có, dòng mới thì tính thuế.</summary>
+        public bool? IsTaxable { get; set; }
         public string? Note { get; set; }
     }
 

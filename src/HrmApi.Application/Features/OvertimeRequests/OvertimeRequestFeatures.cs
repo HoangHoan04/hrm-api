@@ -1,3 +1,6 @@
+using HrmApi.Application.Common.Services;
+using HrmApi.Application.Common.Constants;
+using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Common.Models;
 using HrmApi.Application.DTOs.OvertimeRequest;
@@ -77,7 +80,7 @@ namespace HrmApi.Application.Features.OvertimeRequests
 
             OvertimeRequestEntity entity = new()
             {
-                Code = await GenerateCodeAsync(cancellationToken),
+                Code = GenerateCode(),
                 EmployeeId = employeeId,
                 CompanyId = employee.CompanyId,
                 BranchId = employee.BranchId,
@@ -109,28 +112,32 @@ namespace HrmApi.Application.Features.OvertimeRequests
                 _ = await _workflow.StartAsync(
                     WorkflowEntityType.Ot, entity.Id, entity.CompanyId, cancellationToken);
 
-                _ = await _notificationService.NotifyAdminsAsync(
-                    title: "Đơn đăng ký tăng ca mới",
-                    content: $"Nhân viên {employee.FullName ?? employee.Code} vừa gửi đơn tăng ca ({request.WorkDate:dd/MM/yyyy}, {minutes} phút).",
-                    type: NotificationType.Overtime,
-                    severity: NotificationSeverity.Info,
-                    targetUrl: "/time-attendance-manager/overtime-request-manager",
-                    targetType: "OVERTIME_REQUEST",
-                    targetId: entity.Id,
-                    companyId: entity.CompanyId,
-                    senderId: _currentUser.UserId,
-                    cancellationToken: cancellationToken);
+                await NotifySubmittedAsync(_notificationService, entity, employee.FullName ?? employee.Code, _currentUser.UserId, cancellationToken);
             }
 
             return entity.Id;
         }
 
-        private async Task<string> GenerateCodeAsync(CancellationToken cancellationToken)
+        internal static Task NotifySubmittedAsync(
+            INotificationService notifications, OvertimeRequestEntity entity, string employeeName, Guid? senderId, CancellationToken cancellationToken)
         {
-            string prefix = $"OT-{DateTime.UtcNow:yyyyMMdd}-";
-            int count = await _context.OvertimeRequestEntities.AsNoTracking()
-                .CountAsync(x => x.Code.StartsWith(prefix), cancellationToken);
-            return $"{prefix}{count + 1:D4}";
+            return notifications.NotifyAdminsAsync(
+                title: "Đơn đăng ký tăng ca mới",
+                content: $"Nhân viên {employeeName} vừa gửi đơn tăng ca ({entity.WorkDate:dd/MM/yyyy}, {entity.RequestedMinutes} phút).",
+                type: NotificationType.Overtime,
+                severity: NotificationSeverity.Info,
+                targetUrl: "/operate-manager/time-attendance/overtime-request",
+                targetType: "OVERTIME_REQUEST",
+                targetId: entity.Id,
+                companyId: entity.CompanyId,
+                senderId: senderId,
+                cancellationToken: cancellationToken);
+        }
+
+        private static string GenerateCode()
+        {
+            // Đếm rồi cộng một sẽ trùng mã khi nhiều người gửi cùng lúc
+            return $"OT-{BusinessDateHelper.Today():yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
         }
 
         private async Task<Guid> ResolveEmployeeIdAsync(CancellationToken cancellationToken)
@@ -184,7 +191,7 @@ namespace HrmApi.Application.Features.OvertimeRequests
                 return overrideMinutes.Value <= 0 ? throw new BusinessException("Số phút OT phải > 0.") : overrideMinutes.Value;
             }
 
-            DateTime baseDay = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc);
+            DateTime baseDay = DateTime.UnixEpoch;
             DateTime start = baseDay.Add(from);
             DateTime end = baseDay.Add(to);
             if (end <= start)
@@ -210,13 +217,16 @@ namespace HrmApi.Application.Features.OvertimeRequests
         private readonly ICurrentUserService _currentUser;
         private readonly IActionLogService _actionLog;
         private readonly IWorkflowEngine _workflow;
+        private readonly INotificationService _notificationService;
 
         public SubmitOvertimeRequestCommandHandler(
             IApplicationDbContext context,
             ICurrentUserService currentUser,
             IActionLogService actionLog,
-            IWorkflowEngine workflow)
+            IWorkflowEngine workflow,
+            INotificationService notificationService)
         {
+            _notificationService = notificationService;
             _context = context;
             _currentUser = currentUser;
             _actionLog = actionLog;
@@ -254,6 +264,12 @@ namespace HrmApi.Application.Features.OvertimeRequests
             _ = await _workflow.StartAsync(
                 WorkflowEntityType.Ot, entity.Id, entity.CompanyId, cancellationToken);
 
+            string employeeName = await _context.EmployeeEntities.AsNoTracking()
+                .Where(x => x.Id == entity.EmployeeId)
+                .Select(x => x.FullName ?? x.Code)
+                .FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+            await CreateOvertimeRequestCommandHandler.NotifySubmittedAsync(
+                _notificationService, entity, employeeName, _currentUser.UserId, cancellationToken);
             return true;
         }
     }
@@ -270,15 +286,18 @@ namespace HrmApi.Application.Features.OvertimeRequests
     {
         private readonly IApplicationDbContext _context;
         private readonly ICurrentUserService _currentUser;
+        private readonly IWorkflowEngine _workflow;
         private readonly IActionLogService _actionLog;
 
         public CancelOvertimeRequestCommandHandler(
             IApplicationDbContext context,
             ICurrentUserService currentUser,
-            IActionLogService actionLog)
+            IActionLogService actionLog,
+            IWorkflowEngine workflow)
         {
             _context = context;
             _currentUser = currentUser;
+            _workflow = workflow;
             _actionLog = actionLog;
         }
 
@@ -298,6 +317,7 @@ namespace HrmApi.Application.Features.OvertimeRequests
 
             var old = OvertimeRequestMapper.ToLogObject(entity);
             entity.Status = OvertimeRequestStatus.Cancelled;
+            await _workflow.CancelAsync(WorkflowEntityType.Ot, entity.Id, cancellationToken);
             if (!string.IsNullOrWhiteSpace(request.Reason))
             {
                 entity.ApproverNote = request.Reason.Trim();
@@ -380,6 +400,8 @@ namespace HrmApi.Application.Features.OvertimeRequests
                     throw new BusinessException("Vui lòng nhập lý do từ chối.");
                 }
 
+                _ = await _workflow.DecideAsync(WorkflowEntityType.Ot, entity.Id, approve: false, request.ApproverNote, cancellationToken);
+
                 entity.Status = OvertimeRequestStatus.Rejected;
                 entity.ApproverNote = request.ApproverNote.Trim();
                 entity.ApproverId = _currentUser.EmployeeId;
@@ -396,22 +418,13 @@ namespace HrmApi.Application.Features.OvertimeRequests
                     OvertimeRequestMapper.ToLogObject(entity),
                     "Từ chối đơn OT");
 
-                _ = await _workflow.AdvanceForEntityAsync(
-                    WorkflowEntityType.Ot,
-                    entity.Id,
-                    approve: false,
-                    request.ApproverNote,
-                    _currentUser.UserId ?? Guid.Empty,
-                    _currentUser.EmployeeId,
-                    cancellationToken);
-
                 _ = await _notificationService.CreateNotifyForEmployeeAsync(
                     employeeId: entity.EmployeeId,
                     title: "Đơn đăng ký tăng ca bị từ chối",
                     content: $"Đơn tăng ca ngày {entity.WorkDate:dd/MM/yyyy} của bạn đã bị từ chối. Lý do: {request.ApproverNote}",
                     type: NotificationType.Overtime,
                     severity: NotificationSeverity.Danger,
-                    targetUrl: "/time-attendance-manager/overtime-request-manager",
+                    targetUrl: "/operate-manager/time-attendance/overtime-request",
                     targetType: "OVERTIME_REQUEST",
                     targetId: entity.Id,
                     senderId: _currentUser.UserId,
@@ -430,6 +443,11 @@ namespace HrmApi.Application.Features.OvertimeRequests
                 throw new BusinessException("Số phút OT duyệt phải > 0.");
             }
 
+            if (!await _workflow.DecideAsync(WorkflowEntityType.Ot, entity.Id, approve: true, request.ApproverNote, cancellationToken))
+            {
+                return true;
+            }
+
             entity.Status = OvertimeRequestStatus.Approved;
             entity.ApprovedMinutes = request.ApprovedMinutes ?? entity.RequestedMinutes;
             entity.ApproverNote = string.IsNullOrWhiteSpace(request.ApproverNote) ? null : request.ApproverNote.Trim();
@@ -439,8 +457,10 @@ namespace HrmApi.Application.Features.OvertimeRequests
             entity.UpdatedBy = _currentUser.UserId;
 
             await EnsureScheduleForDayOffOtAsync(entity, cancellationToken);
-            await RefreshTimekeepingMetricsAsync(entity, cancellationToken);
 
+            // Lưu trước: phần tính công đọc đơn đã duyệt từ cơ sở dữ liệu
+            _ = await _context.SaveChangesAsync(cancellationToken);
+            await RefreshTimekeepingMetricsAsync(entity, cancellationToken);
             _ = await _context.SaveChangesAsync(cancellationToken);
 
             await _actionLog.LogActionAsync(
@@ -451,22 +471,13 @@ namespace HrmApi.Application.Features.OvertimeRequests
                 OvertimeRequestMapper.ToLogObject(entity),
                 "Duyệt đơn OT");
 
-            _ = await _workflow.AdvanceForEntityAsync(
-                WorkflowEntityType.Ot,
-                entity.Id,
-                approve: true,
-                request.ApproverNote,
-                _currentUser.UserId ?? Guid.Empty,
-                _currentUser.EmployeeId,
-                cancellationToken);
-
             _ = await _notificationService.CreateNotifyForEmployeeAsync(
                 employeeId: entity.EmployeeId,
                 title: "Đơn đăng ký tăng ca đã được duyệt",
                 content: $"Đơn tăng ca ngày {entity.WorkDate:dd/MM/yyyy} ({entity.ApprovedMinutes} phút) của bạn đã được phê duyệt.",
                 type: NotificationType.Overtime,
                 severity: NotificationSeverity.Success,
-                targetUrl: "/time-attendance-manager/overtime-request-manager",
+                targetUrl: "/operate-manager/time-attendance/overtime-request",
                 targetType: "OVERTIME_REQUEST",
                 targetId: entity.Id,
                 senderId: _currentUser.UserId,
@@ -504,7 +515,7 @@ namespace HrmApi.Application.Features.OvertimeRequests
                 BranchId = ot.BranchId ?? window.BranchId ?? employee.BranchId,
                 ShiftId = window.ShiftId,
                 ShiftMasterId = window.ShiftMasterId,
-                Note = $"Auto từ OT {ot.Code}",
+                Note = $"{AttendanceScheduleSource.OvertimeNote} {ot.Code}",
                 CreatedAt = DateTime.UtcNow,
                 CreatedBy = _currentUser.UserId ?? Guid.Empty,
             });
@@ -595,17 +606,20 @@ namespace HrmApi.Application.Features.OvertimeRequests
         : IRequestHandler<GetOvertimeRequestsPagedQuery, PagedResult<OvertimeRequestDto>>
     {
         private readonly IApplicationDbContext _context;
+        private readonly IDataScopeService _dataScope;
 
-        public GetOvertimeRequestsPagedQueryHandler(IApplicationDbContext context)
+        public GetOvertimeRequestsPagedQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<PagedResult<OvertimeRequestDto>> Handle(
             GetOvertimeRequestsPagedQuery request,
             CancellationToken cancellationToken)
         {
-            IQueryable<OvertimeRequestEntity> query = _context.OvertimeRequestEntities.AsNoTracking().Where(x => !x.IsDeleted);
+            IQueryable<OvertimeRequestEntity> query = await _context.OvertimeRequestEntities.AsNoTracking().Where(x => !x.IsDeleted)
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateOvertimeView, cancellationToken);
 
             if (request.EmployeeId.HasValue && request.EmployeeId != Guid.Empty)
             {
@@ -670,15 +684,18 @@ namespace HrmApi.Application.Features.OvertimeRequests
     public class GetOvertimeRequestByIdQueryHandler : IRequestHandler<GetOvertimeRequestByIdQuery, OvertimeRequestDto?>
     {
         private readonly IApplicationDbContext _context;
+        private readonly IDataScopeService _dataScope;
 
-        public GetOvertimeRequestByIdQueryHandler(IApplicationDbContext context)
+        public GetOvertimeRequestByIdQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<OvertimeRequestDto?> Handle(GetOvertimeRequestByIdQuery request, CancellationToken cancellationToken)
         {
-            OvertimeRequestEntity? entity = await _context.OvertimeRequestEntities.AsNoTracking()
+            OvertimeRequestEntity? entity = await (await _context.OvertimeRequestEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateOvertimeView, cancellationToken))
                 .FirstOrDefaultAsync(x => x.Id == request.Id && !x.IsDeleted, cancellationToken);
             if (entity == null)
             {

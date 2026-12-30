@@ -32,6 +32,9 @@ namespace HrmApi.Domain.Entities.Payroll
         /// </summary>
         public decimal Amount { get; set; }
 
+        /// <summary>Có tính thuế TNCN không; khoản khấu trừ thì không xét.</summary>
+        public bool IsTaxable { get; set; } = true;
+
         /// <summary>
         /// Thứ tự hiển thị
         /// </summary>
