@@ -47,6 +47,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
         public decimal TotalDeduction { get; set; }
         public decimal NetSalary { get; set; }
         public decimal PitAmount { get; set; }
+        public List<string> Warnings { get; set; } = [];
         public List<SalaryLineItemDto> LineItems { get; set; } = [];
     }
 
@@ -180,6 +181,9 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 }
             }
 
+            result.Warnings.AddRange(preview.Items
+                .Where(x => x.CanCreate)
+                .SelectMany(x => x.Warnings.Select(w => $"{x.EmployeeCode}: {w}")));
             result.Skipped += preview.SkippedCount;
             _ = await _context.SaveChangesAsync(cancellationToken);
 
@@ -508,11 +512,11 @@ namespace HrmApi.Application.Features.Salaries.Commands
             }
 
             List<Guid> branchIds = employees.Values.Where(e => e.BranchId.HasValue).Select(e => e.BranchId!.Value).Distinct().ToList();
-            Dictionary<Guid, string> branches = branchIds.Count == 0
+            Dictionary<Guid, (string GroupSalary, int? WageRegion)> branches = branchIds.Count == 0
                 ? []
                 : await _context.BranchEntities.AsNoTracking()
                     .Where(x => branchIds.Contains(x.Id))
-                    .ToDictionaryAsync(x => x.Id, x => x.GroupSalary ?? string.Empty, ct);
+                    .ToDictionaryAsync(x => x.Id, x => (x.GroupSalary, x.MinimumWageRegion), ct);
 
             List<Guid> companyIds = employees.Values.Where(e => e.CompanyId.HasValue).Select(e => e.CompanyId!.Value).Distinct().ToList();
             List<SalaryConfigEntity> configs = await _context.SalaryConfigEntities.AsNoTracking()
@@ -592,8 +596,8 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 item.BasicSalaryFull = basicFull;
 
                 SalaryConfigEntity? config = defaultConfig;
-                if (config == null && emp.BranchId.HasValue && branches.TryGetValue(emp.BranchId.Value, out var groupCode)
-                    && !string.IsNullOrWhiteSpace(groupCode))
+                (string? groupCode, int? wageRegion) = emp.BranchId.HasValue ? branches.GetValueOrDefault(emp.BranchId.Value) : default;
+                if (config == null && !string.IsNullOrWhiteSpace(groupCode))
                 {
                     config = configs.FirstOrDefault(c =>
                         c.Code.Equals(groupCode, StringComparison.OrdinalIgnoreCase)
@@ -601,6 +605,14 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 }
                 config ??= configs.FirstOrDefault(c => c.CompanyId == emp.CompanyId)
                     ?? configs.FirstOrDefault(c => c.CompanyId == null);
+
+                decimal minimumWage = VietnamMinimumWage.Monthly(request.Year, request.Month, wageRegion);
+                if (basicFull < minimumWage)
+                {
+                    item.Warnings.Add(wageRegion.HasValue
+                        ? $"Lương cơ bản thấp hơn lương tối thiểu vùng {wageRegion} ({FormatVnd(minimumWage)})"
+                        : $"Lương cơ bản thấp hơn lương tối thiểu vùng I ({FormatVnd(minimumWage)}); chi nhánh chưa khai vùng lương");
+                }
 
                 decimal standardDays = config?.StandardWorkingDays > 0 ? config.StandardWorkingDays : 26;
                 item.StandardWorkingDays = standardDays;
@@ -664,7 +676,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 }
 
                 decimal insuranceBase = Math.Min(basicFull, VietnamInsuranceCap.SocialAndHealth(request.Year, request.Month));
-                decimal unemploymentBase = Math.Min(basicFull, VietnamInsuranceCap.Unemployment(request.Year, request.Month));
+                decimal unemploymentBase = Math.Min(basicFull, VietnamInsuranceCap.Unemployment(request.Year, request.Month, wageRegion));
                 decimal bhTotal = 0;
                 if (config != null && insuranceBase > 0)
                 {
@@ -732,6 +744,11 @@ namespace HrmApi.Application.Features.Salaries.Commands
 
             result.TotalEmployees = result.Items.Count;
             return result;
+        }
+
+        private static string FormatVnd(decimal amount)
+        {
+            return amount.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + " đ";
         }
     }
 }

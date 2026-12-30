@@ -229,7 +229,8 @@ namespace HrmApi.Application.Features.Branches.Commands
                 GroupSalary = ExcelHelper.GetCellString(row, 27),
                 MaxEmployeeCapacity = ExcelHelper.ParseInt(row.Cell(28)),
                 TimeZone = ExcelHelper.GetCellString(row, 29),
-                CompanyId = companyId
+                CompanyId = companyId,
+                MinimumWageRegion = ExcelHelper.ParseInt(row.Cell(31))
             };
         }
     }
@@ -275,6 +276,7 @@ namespace HrmApi.Application.Features.Branches.Commands
             new() { Title = "Sức chứa tối đa", Required = false },
             new() { Title = "Múi giờ", Required = false },
             new() { Title = "Mã công ty", Required = true },
+            new() { Title = "Vùng lương tối thiểu (1-4)", Required = false },
             new() { Title = "Trạng thái hệ thống", Required = false, ExportOnly = true },
         };
 
@@ -332,7 +334,8 @@ namespace HrmApi.Application.Features.Branches.Commands
                 "Nhóm 1",
                 "100",
                 "SE Asia Standard Time",
-                "CT01"
+                "CT01",
+                "1"
             ];
 
             for (int col = 0; col < sampleValues.Count; col++)
@@ -383,7 +386,8 @@ namespace HrmApi.Application.Features.Branches.Commands
                 branch.GroupSalary,
                 branch.MaxEmployeeCapacity?.ToString(),
                 branch.TimeZone,
-                companyCode
+                companyCode,
+                branch.MinimumWageRegion?.ToString()
             ];
 
             if (includeExportOnlyColumns)

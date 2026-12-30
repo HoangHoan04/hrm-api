@@ -41,6 +41,7 @@ namespace HrmApi.Application.Mappings
                 IsUsingHrm = entity.IsUsingHrm,
                 DisplayOrder = entity.DisplayOrder,
                 GroupSalary = entity.GroupSalary,
+                MinimumWageRegion = entity.MinimumWageRegion,
                 TimeKeepingStandardId = entity.TimeKeepingStandardId,
                 MaxEmployeeCapacity = entity.MaxEmployeeCapacity,
                 TimeZone = entity.TimeZone,
@@ -125,6 +126,7 @@ namespace HrmApi.Application.Mappings
             }
 
             entity.GroupSalary = TrimOrNull(fields.GroupSalary) ?? entity.GroupSalary;
+            entity.MinimumWageRegion = fields.MinimumWageRegion ?? entity.MinimumWageRegion;
             if (fields.TimeKeepingStandardId.HasValue)
             {
                 entity.TimeKeepingStandardId = fields.TimeKeepingStandardId;
@@ -173,6 +175,7 @@ namespace HrmApi.Application.Mappings
                 entity.IsUsingHrm,
                 entity.DisplayOrder,
                 entity.GroupSalary,
+                entity.MinimumWageRegion,
                 entity.TimeKeepingStandardId,
                 entity.MaxEmployeeCapacity,
                 entity.TimeZone
@@ -217,6 +220,7 @@ namespace HrmApi.Application.Mappings
         public bool? IsUsingHrm { get; set; }
         public int? DisplayOrder { get; set; }
         public string? GroupSalary { get; set; }
+        public int? MinimumWageRegion { get; set; }
         public Guid? TimeKeepingStandardId { get; set; }
         public int? MaxEmployeeCapacity { get; set; }
         public string? TimeZone { get; set; }

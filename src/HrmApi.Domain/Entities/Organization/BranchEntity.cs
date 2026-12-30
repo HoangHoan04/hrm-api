@@ -183,6 +183,12 @@ namespace HrmApi.Domain.Entities.Organization
         public string GroupSalary { get; set; } = string.Empty;
 
         /// <summary>
+        /// Vùng lương tối thiểu của địa bàn (1 đến 4). Chưa khai thì tính theo vùng I.
+        /// </summary>
+
+        public int? MinimumWageRegion { get; set; }
+
+        /// <summary>
         /// Id chuẩn chấm công áp dụng riêng cho chi nhánh (nếu khác chuẩn của công ty)
         /// </summary>
 

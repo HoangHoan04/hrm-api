@@ -2131,6 +2131,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<int?>("MaxEmployeeCapacity")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("MinimumWageRegion")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");

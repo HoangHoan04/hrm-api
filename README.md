@@ -83,7 +83,7 @@ Không ghi mật khẩu hay khóa vào `appsettings.json`. Trước khi chạy t
 
 - **Giờ làm của một ngày** lấy theo thứ tự: lịch làm việc của ngày đó, lịch cố định theo tuần, rồi giờ của chức vụ.
 - **Tính lương** dùng bảng tổng hợp công của tháng. Lương cơ bản lấy từ lịch sử lương, không có thì lấy từ hợp đồng. Nhân viên chưa có lương cơ bản hoặc đã có phiếu lương chốt sẽ bị bỏ qua kèm lý do.
-- **Thuế TNCN và bảo hiểm** tính theo kỳ lương: từ 2026 dùng biểu 5 bậc, giảm trừ 15,5 triệu và 6,2 triệu mỗi người phụ thuộc, miễn thuế tiền tăng ca; trước đó dùng biểu 7 bậc. Nếu màn hình cấu hình tỷ lệ theo năm có dòng của năm đó thì mức giảm trừ lấy từ đó. Lương đóng BHXH, BHYT chặn ở 20 lần lương cơ sở. Mức chặn BHTN dùng vùng I vì hồ sơ chưa lưu vùng lương. Hãy để kế toán đối chiếu trước kỳ trả lương đầu tiên.
+- **Thuế TNCN và bảo hiểm** tính theo kỳ lương: từ 2026 dùng biểu 5 bậc, giảm trừ 15,5 triệu và 6,2 triệu mỗi người phụ thuộc, miễn thuế tiền tăng ca; trước đó dùng biểu 7 bậc. Nếu màn hình cấu hình tỷ lệ theo năm có dòng của năm đó thì mức giảm trừ lấy từ đó. Lương đóng BHXH, BHYT chặn ở 20 lần lương cơ sở. BHTN chặn ở 20 lần lương tối thiểu của vùng khai ở chi nhánh, chưa khai thì dùng vùng I; lương cơ bản dưới mức tối thiểu của vùng được cảnh báo khi xem trước và chạy lương. Hãy để kế toán đối chiếu trước kỳ trả lương đầu tiên.
 - **Quyền mặc định**: trên cơ sở dữ liệu mới, vai trò HR, MANAGER, EMPLOYEE được gán sẵn quyền khi khởi động. Vai trò đã có quyền thì không bị đụng tới.
 - **Giờ trong file chấm công** không kèm múi giờ được hiểu là giờ Việt Nam.
 - **Chấm công khi mất mạng**: ứng dụng gửi bù kèm giờ bấm, API chỉ nhận trong 24 giờ và ghi chú vào bảng công để nhân sự đối chiếu.
