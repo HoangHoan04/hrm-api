@@ -132,6 +132,12 @@ namespace HrmApi.Domain.Entities.Permission
         /// </summary>
         public string? MicrosoftSubject { get; set; }
 
+        /// <summary>Mã tài khoản ở Core Platform (claim sub), để đăng nhập một lần và nhận lệnh khóa.</summary>
+        public string? CoreUserId { get; set; }
+
+        /// <summary>Trạng thái Core báo gần nhất: ACTIVE, LOCKED, DISABLED. Khác ACTIVE nghĩa là chính Core đã khóa.</summary>
+        public string? CoreStatus { get; set; }
+
         /// <summary>
         /// Danh sách vai trò của người dùng
         /// </summary>

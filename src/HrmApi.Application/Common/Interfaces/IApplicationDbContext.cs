@@ -1,6 +1,7 @@
 using HrmApi.Domain.Entities.Asset;
 using HrmApi.Domain.Entities.AuditLog;
 using HrmApi.Domain.Entities.Contract;
+using HrmApi.Domain.Entities.Core;
 using HrmApi.Domain.Entities.Discipline;
 using HrmApi.Domain.Entities.Employee;
 using HrmApi.Domain.Entities.EmployeeMovement;
@@ -121,6 +122,12 @@ namespace HrmApi.Application.Common.Interfaces
         DbSet<WorkflowTaskEntity> WorkflowTaskEntities { get; }
         DbSet<WorkflowFormTemplateEntity> WorkflowFormTemplateEntities { get; }
 
+        DbSet<CoreLoginEntity> CoreLoginEntities { get; }
+        DbSet<CoreDecisionEntity> CoreDecisionEntities { get; }
+
         Task<int> SaveChangesAsync(CancellationToken cancellationToken);
+
+        /// <summary>Bỏ mọi thay đổi chưa lưu, để lỗi của một dòng không dính sang dòng sau.</summary>
+        void ClearTracked();
     }
 }

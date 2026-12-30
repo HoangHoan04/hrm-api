@@ -2,6 +2,7 @@ using HrmApi.Application.Common.Interfaces;
 using HrmApi.Domain.Entities.Asset;
 using HrmApi.Domain.Entities.AuditLog;
 using HrmApi.Domain.Entities.Contract;
+using HrmApi.Domain.Entities.Core;
 using HrmApi.Domain.Entities.Discipline;
 using HrmApi.Domain.Entities.Employee;
 using HrmApi.Domain.Entities.EmployeeMovement;
@@ -133,6 +134,8 @@ namespace HrmApi.Infrastructure.Persistence
         public DbSet<WorkflowInstanceEntity> WorkflowInstanceEntities { get; set; }
         public DbSet<WorkflowTaskEntity> WorkflowTaskEntities { get; set; }
         public DbSet<WorkflowFormTemplateEntity> WorkflowFormTemplateEntities { get; set; }
+        public DbSet<CoreLoginEntity> CoreLoginEntities => Set<CoreLoginEntity>();
+        public DbSet<CoreDecisionEntity> CoreDecisionEntities => Set<CoreDecisionEntity>();
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
@@ -145,6 +148,8 @@ namespace HrmApi.Infrastructure.Persistence
             EnsureUtcDateTimes();
             return base.SaveChanges(acceptAllChangesOnSuccess);
         }
+
+        public void ClearTracked() => ChangeTracker.Clear();
 
         private void EnsureUtcDateTimes()
         {
@@ -193,6 +198,30 @@ namespace HrmApi.Infrastructure.Persistence
             ConfigureSettings(modelBuilder);
             ConfigureWorkflow(modelBuilder);
             ConfigureAudit(modelBuilder);
+            ConfigureCore(modelBuilder);
+        }
+
+        private static void ConfigureCore(ModelBuilder modelBuilder)
+        {
+            _ = modelBuilder.Entity<CoreLoginEntity>(entity =>
+            {
+                _ = entity.Property(x => x.StateHash).HasMaxLength(64);
+                _ = entity.Property(x => x.BrowserHash).HasMaxLength(64);
+                _ = entity.Property(x => x.TicketHash).HasMaxLength(64);
+                _ = entity.Property(x => x.Nonce).HasMaxLength(100);
+                _ = entity.Property(x => x.CodeVerifier).HasMaxLength(100);
+                _ = entity.Property(x => x.ReturnUrl).HasMaxLength(500);
+                _ = entity.Property(x => x.CoreSessionId).HasMaxLength(100);
+                _ = entity.HasIndex(x => x.StateHash).IsUnique();
+                _ = entity.HasIndex(x => x.TicketHash);
+                _ = entity.HasIndex(x => x.ExpiresAt);
+            });
+
+            _ = modelBuilder.Entity<CoreDecisionEntity>(entity =>
+            {
+                _ = entity.Property(x => x.Key).HasMaxLength(200);
+                _ = entity.HasIndex(x => new { x.UserId, x.Key }).IsUnique();
+            });
         }
 
         private static void ConfigureOrganization(ModelBuilder modelBuilder)
@@ -355,6 +384,8 @@ namespace HrmApi.Infrastructure.Persistence
         {
             _ = modelBuilder.Entity<EmployeeEntity>(entity =>
             {
+                _ = entity.Property(e => e.CustomData).HasColumnType("jsonb");
+
                 _ = entity.HasOne(e => e.Company)
                     .WithMany(c => c.EmployeeEntities)
                     .HasForeignKey(e => e.CompanyId)
@@ -617,6 +648,10 @@ namespace HrmApi.Infrastructure.Persistence
                 _ = entity.HasIndex(u => u.Username)
                     .IsUnique()
                     .HasDatabaseName("IX_UserEntities_Username");
+
+                _ = entity.Property(u => u.CoreUserId).HasMaxLength(100);
+                _ = entity.Property(u => u.CoreStatus).HasMaxLength(20);
+                _ = entity.HasIndex(u => u.CoreUserId).IsUnique().HasFilter("\"IsDeleted\" = FALSE");
             });
 
             _ = modelBuilder.Entity<RoleEntity>(entity =>
@@ -677,6 +712,7 @@ namespace HrmApi.Infrastructure.Persistence
                     .OnDelete(DeleteBehavior.Cascade);
 
                 _ = entity.HasIndex(t => t.RefreshTokenHash);
+                _ = entity.Property(t => t.CoreSessionId).HasMaxLength(100);
             });
         }
 

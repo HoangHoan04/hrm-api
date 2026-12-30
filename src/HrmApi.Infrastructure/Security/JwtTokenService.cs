@@ -21,6 +21,22 @@ public sealed class JwtTokenService(IConfiguration configuration) : IAccessToken
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
+        var token = new JwtSecurityToken(
+            issuer: issuer,
+            audience: audience,
+            claims: [.. BuildClaims(user, roles, permissions), new Claim(JwtRegisteredClaimNames.Sid, sessionId.ToString())],
+            expires: DateTime.UtcNow.AddMinutes(expiryMinutes),
+            signingCredentials: creds
+        );
+
+        return (new JwtSecurityTokenHandler().WriteToken(token), expiryMinutes);
+    }
+
+    public ClaimsPrincipal CreatePrincipal(UserEntity user, IEnumerable<string> roles, IEnumerable<string> permissions)
+        => new(new ClaimsIdentity(BuildClaims(user, roles, permissions), "Core"));
+
+    private static List<Claim> BuildClaims(UserEntity user, IEnumerable<string> roles, IEnumerable<string> permissions)
+    {
         var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
@@ -28,7 +44,6 @@ public sealed class JwtTokenService(IConfiguration configuration) : IAccessToken
             new Claim(ClaimTypes.Name, user.Username),
             new Claim("username", user.Username),
             new Claim("type", user.Type ?? "EMPLOYEE"),
-            new Claim(JwtRegisteredClaimNames.Sid, sessionId.ToString())
         };
 
         if (!string.IsNullOrEmpty(user.Email))
@@ -63,14 +78,6 @@ public sealed class JwtTokenService(IConfiguration configuration) : IAccessToken
             claims.Add(new Claim("permission", perm));
         }
 
-        var token = new JwtSecurityToken(
-            issuer: issuer,
-            audience: audience,
-            claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(expiryMinutes),
-            signingCredentials: creds
-        );
-
-        return (new JwtSecurityTokenHandler().WriteToken(token), expiryMinutes);
+        return claims;
     }
 }

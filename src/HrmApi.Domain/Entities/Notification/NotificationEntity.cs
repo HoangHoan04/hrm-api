@@ -50,5 +50,8 @@ namespace HrmApi.Domain.Entities.Notification
 
         /// <summary>Người gửi thông báo (null = do hệ thống tự sinh)</summary>
         public Guid? SenderId { get; set; }
+
+        /// <summary>Thời điểm đã chuyển sang hộp thư chung ở Core Platform</summary>
+        public DateTime? CoreSentAt { get; set; }
     }
 }

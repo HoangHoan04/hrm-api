@@ -21,6 +21,7 @@ builder.Services.AddAuthentication()
 builder.Services.AddHostedService<HrmPeriodicJobsService>();
 builder.Services.AddHostedService<OutboxWorker>();
 builder.Services.AddHostedService<ReminderWorker>();
+builder.Services.AddHostedService<CoreWorker>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient();

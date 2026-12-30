@@ -1,6 +1,7 @@
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Common.Services;
 using HrmApi.Application.Features.Auth;
+using HrmApi.Application.Features.Core;
 using HrmApi.Application.Features.External;
 using Microsoft.Extensions.DependencyInjection;
 using System.Reflection;
@@ -35,6 +36,17 @@ namespace HrmApi.Application
             _ = services.AddScoped<ProfileService>();
 
             _ = services.AddScoped<ExternalQueries>();
+
+            _ = services.AddSingleton<CustomFieldCache>();
+            _ = services.AddScoped<CustomFieldService>();
+            _ = services.AddScoped<CoreLoginService>();
+            _ = services.AddScoped<CoreUserService>();
+            _ = services.AddScoped<CoreApprovalService>();
+            _ = services.AddScoped<CoreModuleService>();
+            _ = services.AddScoped<CoreDatasetService>();
+            _ = services.AddScoped<CorePrivacyService>();
+            _ = services.AddScoped<CoreLinkService>();
+            _ = services.AddScoped<CoreDirectoryService>();
 
             return services;
         }

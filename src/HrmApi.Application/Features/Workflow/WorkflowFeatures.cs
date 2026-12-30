@@ -122,8 +122,18 @@ namespace HrmApi.Application.Features.Workflow
                 throw new BusinessException("Việc này đã được xử lý.");
             }
 
-            Guid id = task.EntityId;
-            IRequest<bool> command = task.EntityType switch
+            return await _sender.Send(WorkflowDecisions.Create(task.EntityType, task.EntityId, approve, note), cancellationToken)
+                ? true
+                : throw new BusinessException("Không tìm thấy đơn cần duyệt.");
+        }
+    }
+
+    public static class WorkflowDecisions
+    {
+        /// <summary>Lệnh duyệt hoặc từ chối đúng nghiệp vụ của từng loại đơn.</summary>
+        public static IRequest<bool> Create(string entityType, Guid id, bool approve, string? note)
+        {
+            return entityType switch
             {
                 WorkflowEntityType.Leave when approve => new ApproveRegisterDayOffCommand { Id = id, ApproverNote = note },
                 WorkflowEntityType.Leave => new RejectRegisterDayOffCommand { Id = id, ApproverNote = note },
@@ -136,9 +146,6 @@ namespace HrmApi.Application.Features.Workflow
                 WorkflowEntityType.RecruitmentRequest => new RejectRecruitmentRequestCommand { Id = id, ApprovalNote = note },
                 _ => throw new BusinessException("Loại đơn không được hỗ trợ."),
             };
-            return await _sender.Send(command, cancellationToken)
-                ? true
-                : throw new BusinessException("Không tìm thấy đơn cần duyệt.");
         }
     }
 }

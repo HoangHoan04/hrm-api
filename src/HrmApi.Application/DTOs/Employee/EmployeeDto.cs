@@ -30,6 +30,7 @@ namespace HrmApi.Application.DTOs.Employee
         public string? TaxCode { get; set; }
         public string? SocialInsuranceNumber { get; set; }
         public string? HealthInsuranceNumber { get; set; }
+        public System.Text.Json.JsonElement? CustomData { get; set; }
         public string? Level { get; set; }
         public string? WorkingMode { get; set; }
         public string? ContractType { get; set; }
