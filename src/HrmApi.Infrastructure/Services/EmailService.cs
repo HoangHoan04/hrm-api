@@ -2,6 +2,7 @@ using HrmApi.Application.Common.Interfaces;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using System;
+using System.IO;
 using System.Net;
 using System.Net.Mail;
 using System.Threading.Tasks;
@@ -38,7 +39,7 @@ namespace HrmApi.Infrastructure.Services
             }
         }
 
-        public async Task DeliverAsync(string to, string subject, string body)
+        public async Task DeliverAsync(string to, string subject, string body, EmailAttachment? attachment = null)
         {
             var host = Setting("Host", "SMTP_HOST");
             if (string.IsNullOrWhiteSpace(host))
@@ -65,6 +66,11 @@ namespace HrmApi.Infrastructure.Services
                 IsBodyHtml = true,
             };
             message.To.Add(to);
+            if (attachment != null)
+            {
+                message.Attachments.Add(new Attachment(new MemoryStream(attachment.Content), attachment.FileName, attachment.ContentType));
+            }
+
             await client.SendMailAsync(message);
             _logger.LogInformation("Gửi email thành công tới: {To}", to);
         }

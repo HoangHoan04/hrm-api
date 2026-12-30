@@ -1,3 +1,5 @@
+using HrmApi.WebApi.Authorization;
+using HrmApi.Application.Common.Constants;
 using System;
 using System.Threading.Tasks;
 using HrmApi.Application.Common.Models;
@@ -57,6 +59,7 @@ namespace HrmApi.WebApi.Controllers
         }
 
         [HttpPost("broadcast")]
+        [RequirePermission(PermissionCodes.SystemSettingsManage)]
         public async Task<ActionResult<int>> SendBroadcast([FromBody] SendBroadcastNotificationCommand command)
         {
             var result = await _mediator.Send(command);

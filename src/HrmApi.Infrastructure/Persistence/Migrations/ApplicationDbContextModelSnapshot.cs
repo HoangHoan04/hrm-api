@@ -2046,6 +2046,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("PayslipSalaryId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Recipient")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -3303,6 +3306,9 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("PayDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("PayslipEmailedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PayslipFileUrl")
                         .HasColumnType("text");
 
@@ -3420,6 +3426,117 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.HasIndex("EmployeeId");
 
                     b.ToTable("SalaryIncreaseEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryInquiryEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("ItemAmount")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("ItemName")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("LastMessageAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LineItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SalaryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("SalaryId");
+
+                    b.HasIndex("Status", "LastMessageAt");
+
+                    b.ToTable("SalaryInquiryEntities");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryInquiryMessageEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("FromEmployee")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("InquiryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SenderName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("SenderUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InquiryId");
+
+                    b.ToTable("SalaryInquiryMessageEntities");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryLineItemEntity", b =>
@@ -7422,6 +7539,36 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
                     b.Navigation("Employee");
                 });
 
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryInquiryEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Employee.EmployeeEntity", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HrmApi.Domain.Entities.Payroll.SalaryEntity", "Salary")
+                        .WithMany()
+                        .HasForeignKey("SalaryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("Salary");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryInquiryMessageEntity", b =>
+                {
+                    b.HasOne("HrmApi.Domain.Entities.Payroll.SalaryInquiryEntity", "Inquiry")
+                        .WithMany("Messages")
+                        .HasForeignKey("InquiryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Inquiry");
+                });
+
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryLineItemEntity", b =>
                 {
                     b.HasOne("HrmApi.Domain.Entities.Payroll.SalaryEntity", "Salary")
@@ -8390,6 +8537,11 @@ namespace HrmApi.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryEntity", b =>
                 {
                     b.Navigation("LineItems");
+                });
+
+            modelBuilder.Entity("HrmApi.Domain.Entities.Payroll.SalaryInquiryEntity", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("HrmApi.Domain.Entities.Performance.KpiGoalEntity", b =>

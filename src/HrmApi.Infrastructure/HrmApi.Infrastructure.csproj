@@ -26,6 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Máy chủ Docker không có phông tiếng Việt nên đi kèm trong DLL -->
+    <EmbeddedResource Include="Services\Fonts\*.ttf" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\HrmApi.Application\HrmApi.Application.csproj" />
     <ProjectReference Include="..\HrmApi.Domain\HrmApi.Domain.csproj" />
   </ItemGroup>

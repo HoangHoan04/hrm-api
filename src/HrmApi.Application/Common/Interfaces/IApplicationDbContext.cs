@@ -65,6 +65,8 @@ namespace HrmApi.Application.Common.Interfaces
         DbSet<TransferEmployeePositionEntity> TransferEmployeePositionEntities { get; }
 
         DbSet<SalaryConfigEntity> SalaryConfigEntities { get; }
+        DbSet<SalaryInquiryEntity> SalaryInquiryEntities { get; }
+        DbSet<SalaryInquiryMessageEntity> SalaryInquiryMessageEntities { get; }
         DbSet<SalaryEntity> SalaryEntities { get; }
         DbSet<SalaryLineItemEntity> SalaryLineItemEntities { get; }
         DbSet<AllowanceEntity> AllowanceEntities { get; }

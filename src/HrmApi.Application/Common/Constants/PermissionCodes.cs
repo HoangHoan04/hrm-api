@@ -258,6 +258,8 @@ namespace HrmApi.Application.Common.Constants
         public const string PayrollAdvanceCreate = "PAYROLL_ADVANCE_CREATE";
         public const string PayrollAdvanceApprove = "PAYROLL_ADVANCE_APPROVE";
         public const string PayrollAdvanceManage = "PAYROLL_ADVANCE_MANAGE";
+        public const string PayrollInquiryView = "PAYROLL_INQUIRY_VIEW";
+        public const string PayrollInquiryReply = "PAYROLL_INQUIRY_REPLY";
         public const string PayrollAdjustmentView = "PAYROLL_ADJUSTMENT_VIEW";
         public const string PayrollAdjustmentManage = "PAYROLL_ADJUSTMENT_MANAGE";
 

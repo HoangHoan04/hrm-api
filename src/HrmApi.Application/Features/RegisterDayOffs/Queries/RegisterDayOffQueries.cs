@@ -1,3 +1,5 @@
+using HrmApi.Application.Common.Services;
+using HrmApi.Application.Common.Constants;
 using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Common.Models;
@@ -26,14 +28,17 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Queries
     public class GetRegisterDayOffsPagedQueryHandler : IRequestHandler<GetRegisterDayOffsPagedQuery, PagedResult<RegisterDayOffDto>>
     {
         private readonly IApplicationDbContext _context;
-        public GetRegisterDayOffsPagedQueryHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public GetRegisterDayOffsPagedQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<PagedResult<RegisterDayOffDto>> Handle(GetRegisterDayOffsPagedQuery request, CancellationToken cancellationToken)
         {
-            IQueryable<RegisterDayOffEntity> query = _context.RegisterDayOffEntities.AsNoTracking();
+            IQueryable<RegisterDayOffEntity> query = await _context.RegisterDayOffEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateLeaveView, cancellationToken);
 
             query = request.IsDeleted.HasValue ? query.Where(x => x.IsDeleted == request.IsDeleted.Value) : query.Where(x => !x.IsDeleted);
 
@@ -145,14 +150,17 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Queries
     public class GetRegisterDayOffByIdQueryHandler : IRequestHandler<GetRegisterDayOffByIdQuery, RegisterDayOffDto?>
     {
         private readonly IApplicationDbContext _context;
-        public GetRegisterDayOffByIdQueryHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public GetRegisterDayOffByIdQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<RegisterDayOffDto?> Handle(GetRegisterDayOffByIdQuery request, CancellationToken cancellationToken)
         {
-            RegisterDayOffEntity? entity = await _context.RegisterDayOffEntities.AsNoTracking()
+            RegisterDayOffEntity? entity = await (await _context.RegisterDayOffEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateLeaveView, cancellationToken))
                 .FirstOrDefaultAsync(x => x.Id == request.Id && !x.IsDeleted, cancellationToken);
             if (entity == null)
             {

@@ -252,15 +252,18 @@ namespace HrmApi.Application.Features.Contracts.Queries
     public class GetContractByIdQueryHandler : IRequestHandler<GetContractByIdQuery, ContractDto?>
     {
         private readonly IApplicationDbContext _context;
+        private readonly IDataScopeService _dataScope;
 
-        public GetContractByIdQueryHandler(IApplicationDbContext context)
+        public GetContractByIdQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<ContractDto?> Handle(GetContractByIdQuery request, CancellationToken cancellationToken)
         {
-            ContractEntity? entity = await _context.ContractEntities.AsNoTracking()
+            ContractEntity? entity = await (await _context.ContractEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.HrContractView, cancellationToken))
                 .FirstOrDefaultAsync(x => x.Id == request.Id && !x.IsDeleted, cancellationToken);
             if (entity == null)
             {
@@ -280,15 +283,18 @@ namespace HrmApi.Application.Features.Contracts.Queries
     public class GetContractHistoryQueryHandler : IRequestHandler<GetContractHistoryQuery, List<ContractDto>>
     {
         private readonly IApplicationDbContext _context;
+        private readonly IDataScopeService _dataScope;
 
-        public GetContractHistoryQueryHandler(IApplicationDbContext context)
+        public GetContractHistoryQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<List<ContractDto>> Handle(GetContractHistoryQuery request, CancellationToken cancellationToken)
         {
-            List<ContractEntity> entities = await _context.ContractEntities.AsNoTracking()
+            List<ContractEntity> entities = await (await _context.ContractEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.HrContractView, cancellationToken))
                 .Where(x => !x.IsDeleted && x.EmployeeId == request.EmployeeId)
                 .OrderBy(x => x.StartDate)
                 .ToListAsync(cancellationToken);
@@ -305,10 +311,12 @@ namespace HrmApi.Application.Features.Contracts.Queries
     public class GetExpiringSoonContractsQueryHandler : IRequestHandler<GetExpiringSoonContractsQuery, List<ContractDto>>
     {
         private readonly IApplicationDbContext _context;
+        private readonly IDataScopeService _dataScope;
 
-        public GetExpiringSoonContractsQueryHandler(IApplicationDbContext context)
+        public GetExpiringSoonContractsQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<List<ContractDto>> Handle(GetExpiringSoonContractsQuery request, CancellationToken cancellationToken)
@@ -317,12 +325,13 @@ namespace HrmApi.Application.Features.Contracts.Queries
             int withinDays = request.WithinDays is > 0 ? request.WithinDays.Value : 30;
             DateTime maxDate = today.AddDays(withinDays);
 
-            IQueryable<ContractEntity> query = _context.ContractEntities.AsNoTracking()
+            IQueryable<ContractEntity> query = await (_context.ContractEntities.AsNoTracking()
                 .Where(x => !x.IsDeleted
                     && (x.Status == ContractStatus.Active || x.Status == ContractStatus.ExpiringSoon)
                     && x.EndDate.HasValue
                     && x.EndDate.Value.Date >= today
-                    && x.EndDate.Value.Date <= maxDate);
+                    && x.EndDate.Value.Date <= maxDate))
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.HrContractView, cancellationToken);
 
             if (request.CompanyId.HasValue && request.CompanyId != Guid.Empty)
             {

@@ -1,3 +1,5 @@
+using HrmApi.Application.Common.Services;
+using HrmApi.Application.Common.Constants;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Common.Models;
 using HrmApi.Application.DTOs.Timekeeping;
@@ -23,14 +25,17 @@ namespace HrmApi.Application.Features.Timekeepings.Queries
     public class GetTimekeepingsPagedQueryHandler : IRequestHandler<GetTimekeepingsPagedQuery, PagedResult<TimekeepingDto>>
     {
         private readonly IApplicationDbContext _context;
-        public GetTimekeepingsPagedQueryHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public GetTimekeepingsPagedQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<PagedResult<TimekeepingDto>> Handle(GetTimekeepingsPagedQuery request, CancellationToken cancellationToken)
         {
-            IQueryable<TimekeepingEntity> query = _context.TimekeepingEntities.AsNoTracking();
+            IQueryable<TimekeepingEntity> query = await _context.TimekeepingEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateTimekeepingView, cancellationToken);
 
             query = request.IsDeleted.HasValue ? query.Where(x => x.IsDeleted == request.IsDeleted.Value) : query.Where(x => !x.IsDeleted);
 
@@ -125,14 +130,17 @@ namespace HrmApi.Application.Features.Timekeepings.Queries
     public class GetTimekeepingByIdQueryHandler : IRequestHandler<GetTimekeepingByIdQuery, TimekeepingDto?>
     {
         private readonly IApplicationDbContext _context;
-        public GetTimekeepingByIdQueryHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public GetTimekeepingByIdQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<TimekeepingDto?> Handle(GetTimekeepingByIdQuery request, CancellationToken cancellationToken)
         {
-            TimekeepingEntity? entity = await _context.TimekeepingEntities.AsNoTracking()
+            TimekeepingEntity? entity = await (await _context.TimekeepingEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateTimekeepingView, cancellationToken))
                 .FirstOrDefaultAsync(x => x.Id == request.Id, cancellationToken);
             if (entity == null)
             {
@@ -183,14 +191,17 @@ namespace HrmApi.Application.Features.Timekeepings.Queries
     public class GetTimekeepingSummariesPagedQueryHandler : IRequestHandler<GetTimekeepingSummariesPagedQuery, PagedResult<TimekeepingSummaryDto>>
     {
         private readonly IApplicationDbContext _context;
-        public GetTimekeepingSummariesPagedQueryHandler(IApplicationDbContext context)
+        private readonly IDataScopeService _dataScope;
+        public GetTimekeepingSummariesPagedQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<PagedResult<TimekeepingSummaryDto>> Handle(GetTimekeepingSummariesPagedQuery request, CancellationToken cancellationToken)
         {
-            IQueryable<TimekeepingSummaryEntity> query = _context.TimekeepingSummaryEntities.AsNoTracking().Where(x => !x.IsDeleted);
+            IQueryable<TimekeepingSummaryEntity> query = await _context.TimekeepingSummaryEntities.AsNoTracking().Where(x => !x.IsDeleted)
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateTimekeepingView, cancellationToken);
 
             if (request.EmployeeId.HasValue && request.EmployeeId != Guid.Empty)
             {

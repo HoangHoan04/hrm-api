@@ -4,6 +4,8 @@ using HrmApi.Domain.Entities.Contract;
 using HrmApi.Domain.Entities.Employee;
 using HrmApi.Domain.Entities.EmployeeMovement;
 using HrmApi.Domain.Entities.Organization;
+using Microsoft.EntityFrameworkCore;
+using System.Linq.Expressions;
 
 namespace HrmApi.Application.Common.Services
 {
@@ -123,6 +125,48 @@ namespace HrmApi.Application.Common.Services
             };
         }
 
+
+        public static async Task<bool> CanViewEmployeeAsync(
+            this IApplicationDbContext context,
+            Guid employeeId,
+            IDataScopeService dataScope,
+            string permissionCode,
+            CancellationToken cancellationToken = default)
+        {
+            IQueryable<EmployeeEntity> visible = await context.EmployeeEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.Id, context, dataScope, permissionCode, cancellationToken);
+            return await visible.AnyAsync(x => x.Id == employeeId, cancellationToken);
+        }
+
+        /// <summary>Giữ lại bản ghi của những nhân viên mà người dùng được xem theo phạm vi dữ liệu của quyền.</summary>
+        public static async Task<IQueryable<T>> ApplyOwnerDataScopeAsync<T>(
+            this IQueryable<T> query,
+            Expression<Func<T, Guid>> employeeId,
+            IApplicationDbContext context,
+            IDataScopeService dataScope,
+            string permissionCode,
+            CancellationToken cancellationToken = default)
+        {
+            if (await dataScope.GetEffectiveScopeAsync(permissionCode, cancellationToken) == DataScopes.All)
+            {
+                return query;
+            }
+
+            Guid? actorId = (await dataScope.GetActorAsync(cancellationToken)).EmployeeId;
+            bool managesOthers = await dataScope.GetEffectiveScopeAsync(permissionCode, cancellationToken) != DataScopes.Own;
+            IQueryable<Guid> scoped = (await context.EmployeeEntities.ApplyEmployeeDataScopeAsync(dataScope, permissionCode, cancellationToken))
+                .Select(x => x.Id);
+
+            // Người quản lý xem được cấp dưới trực tiếp và nhân viên phòng mình phụ trách, dù hồ sơ của họ nằm ở phòng khác
+            IQueryable<Guid> visible = context.EmployeeEntities
+                .Where(x => scoped.Contains(x.Id) || x.Id == actorId
+                    || (managesOthers && actorId != null && (x.DirectManagerId == actorId
+                        || context.DepartmentEntities.Any(d => d.Id == x.DepartmentId && !d.IsDeleted && (d.ManagerId == actorId || d.DeputyManagerId == actorId)))))
+                .Select(x => x.Id);
+            MethodCallExpression contains = Expression.Call(
+                typeof(Queryable), nameof(Queryable.Contains), [typeof(Guid)], visible.Expression, employeeId.Body);
+            return query.Where(Expression.Lambda<Func<T, bool>>(contains, employeeId.Parameters));
+        }
 
         public static async Task<IQueryable<TransferEmployeeEntity>> ApplyTransferEmployeeDataScopeAsync(
             this IQueryable<TransferEmployeeEntity> query,

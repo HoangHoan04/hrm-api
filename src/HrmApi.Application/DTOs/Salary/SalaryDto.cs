@@ -42,6 +42,7 @@ namespace HrmApi.Application.DTOs.Salary
         public decimal? InsuranceSalary { get; set; }
         public string Currency { get; set; } = CurrencyCode.Vnd;
         public string? PayslipFileUrl { get; set; }
+        public DateTime? PayslipEmailedAt { get; set; }
         public DateTime? ApprovedDate { get; set; }
         public string? ApprovedBy { get; set; }
         public DateTime? PaidDate { get; set; }

@@ -1,3 +1,5 @@
+using HrmApi.Application.Common.Services;
+using HrmApi.Application.Common.Constants;
 using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Common.Models;
@@ -604,17 +606,20 @@ namespace HrmApi.Application.Features.OvertimeRequests
         : IRequestHandler<GetOvertimeRequestsPagedQuery, PagedResult<OvertimeRequestDto>>
     {
         private readonly IApplicationDbContext _context;
+        private readonly IDataScopeService _dataScope;
 
-        public GetOvertimeRequestsPagedQueryHandler(IApplicationDbContext context)
+        public GetOvertimeRequestsPagedQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<PagedResult<OvertimeRequestDto>> Handle(
             GetOvertimeRequestsPagedQuery request,
             CancellationToken cancellationToken)
         {
-            IQueryable<OvertimeRequestEntity> query = _context.OvertimeRequestEntities.AsNoTracking().Where(x => !x.IsDeleted);
+            IQueryable<OvertimeRequestEntity> query = await _context.OvertimeRequestEntities.AsNoTracking().Where(x => !x.IsDeleted)
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateOvertimeView, cancellationToken);
 
             if (request.EmployeeId.HasValue && request.EmployeeId != Guid.Empty)
             {
@@ -679,15 +684,18 @@ namespace HrmApi.Application.Features.OvertimeRequests
     public class GetOvertimeRequestByIdQueryHandler : IRequestHandler<GetOvertimeRequestByIdQuery, OvertimeRequestDto?>
     {
         private readonly IApplicationDbContext _context;
+        private readonly IDataScopeService _dataScope;
 
-        public GetOvertimeRequestByIdQueryHandler(IApplicationDbContext context)
+        public GetOvertimeRequestByIdQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<OvertimeRequestDto?> Handle(GetOvertimeRequestByIdQuery request, CancellationToken cancellationToken)
         {
-            OvertimeRequestEntity? entity = await _context.OvertimeRequestEntities.AsNoTracking()
+            OvertimeRequestEntity? entity = await (await _context.OvertimeRequestEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateOvertimeView, cancellationToken))
                 .FirstOrDefaultAsync(x => x.Id == request.Id && !x.IsDeleted, cancellationToken);
             if (entity == null)
             {

@@ -57,6 +57,8 @@ namespace HrmApi.Infrastructure.Persistence
 
         public DbSet<SalaryConfigEntity> SalaryConfigEntities { get; set; }
         public DbSet<SalaryEntity> SalaryEntities { get; set; }
+        public DbSet<SalaryInquiryEntity> SalaryInquiryEntities { get; set; }
+        public DbSet<SalaryInquiryMessageEntity> SalaryInquiryMessageEntities { get; set; }
         public DbSet<SalaryLineItemEntity> SalaryLineItemEntities { get; set; }
         public DbSet<AllowanceEntity> AllowanceEntities { get; set; }
         public DbSet<AdvanceEntity> AdvanceEntities { get; set; }
@@ -958,6 +960,14 @@ namespace HrmApi.Infrastructure.Persistence
                 _ = entity.HasIndex(x => new { x.EmployeeId, x.Year, x.Month }).IsUnique();
                 _ = entity.HasIndex(x => x.PeriodCode);
                 _ = entity.HasIndex(x => x.Status);
+            });
+
+            _ = modelBuilder.Entity<SalaryInquiryEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.Salary).WithMany().HasForeignKey(x => x.SalaryId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasMany(x => x.Messages).WithOne(x => x.Inquiry).HasForeignKey(x => x.InquiryId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasIndex(x => new { x.Status, x.LastMessageAt });
             });
 
             _ = modelBuilder.Entity<SalaryLineItemEntity>(entity =>

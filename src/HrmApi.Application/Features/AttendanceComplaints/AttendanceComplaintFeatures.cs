@@ -1,3 +1,5 @@
+using HrmApi.Application.Common.Services;
+using HrmApi.Application.Common.Constants;
 using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.Common.Models;
@@ -478,17 +480,20 @@ namespace HrmApi.Application.Features.AttendanceComplaints
         : IRequestHandler<GetAttendanceComplaintsPagedQuery, PagedResult<AttendanceComplaintDto>>
     {
         private readonly IApplicationDbContext _context;
+        private readonly IDataScopeService _dataScope;
 
-        public GetAttendanceComplaintsPagedQueryHandler(IApplicationDbContext context)
+        public GetAttendanceComplaintsPagedQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<PagedResult<AttendanceComplaintDto>> Handle(
             GetAttendanceComplaintsPagedQuery request,
             CancellationToken cancellationToken)
         {
-            IQueryable<AttendanceComplaintEntity> query = _context.AttendanceComplaintEntities.AsNoTracking().Where(x => !x.IsDeleted);
+            IQueryable<AttendanceComplaintEntity> query = await _context.AttendanceComplaintEntities.AsNoTracking().Where(x => !x.IsDeleted)
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateAttendanceComplaintView, cancellationToken);
 
             if (request.EmployeeId.HasValue && request.EmployeeId != Guid.Empty)
             {
@@ -607,17 +612,20 @@ namespace HrmApi.Application.Features.AttendanceComplaints
         : IRequestHandler<GetAttendanceComplaintByIdQuery, AttendanceComplaintDto?>
     {
         private readonly IApplicationDbContext _context;
+        private readonly IDataScopeService _dataScope;
 
-        public GetAttendanceComplaintByIdQueryHandler(IApplicationDbContext context)
+        public GetAttendanceComplaintByIdQueryHandler(IApplicationDbContext context, IDataScopeService dataScope)
         {
             _context = context;
+            _dataScope = dataScope;
         }
 
         public async Task<AttendanceComplaintDto?> Handle(
             GetAttendanceComplaintByIdQuery request,
             CancellationToken cancellationToken)
         {
-            AttendanceComplaintEntity? entity = await _context.AttendanceComplaintEntities.AsNoTracking()
+            AttendanceComplaintEntity? entity = await (await _context.AttendanceComplaintEntities.AsNoTracking()
+                .ApplyOwnerDataScopeAsync(x => x.EmployeeId, _context, _dataScope, PermissionCodes.OperateAttendanceComplaintView, cancellationToken))
                 .FirstOrDefaultAsync(x => x.Id == request.Id && !x.IsDeleted, cancellationToken);
             if (entity == null)
             {

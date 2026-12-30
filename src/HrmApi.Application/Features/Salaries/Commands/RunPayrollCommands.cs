@@ -138,7 +138,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     SalaryEntity? existing = await _context.SalaryEntities
                         .Include(x => x.LineItems)
                         .FirstOrDefaultAsync(x => x.Id == item.ExistingSalaryId.Value && !x.IsDeleted, cancellationToken);
-                    if (existing == null || existing.Status is not (SalaryStatus.Draft or SalaryStatus.Processing))
+                    if (existing == null || existing.Status is not (SalaryStatus.Draft or SalaryStatus.Processing or SalaryStatus.Cancelled))
                     {
                         result.Skipped++;
                         result.Warnings.Add($"{item.EmployeeCode}: phiếu không phải DRAFT/PROCESSING.");
@@ -153,7 +153,9 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     }
                     foreach (SalaryLineItemEntity line in BuildEntitiesFromDto(item.LineItems))
                     {
-                        existing.LineItems.Add(line);
+                        // Khóa đã có sẵn nên phải Add tường minh, nếu không EF hiểu nhầm là sửa dòng cũ và báo lỗi
+                        line.SalaryId = existing.Id;
+                        _ = _context.SalaryLineItemEntities.Add(line);
                     }
 
                     SalaryMapper.RecalculateTotals(existing);
@@ -219,6 +221,9 @@ namespace HrmApi.Application.Features.Salaries.Commands
             entity.Year = request.Year;
             entity.Month = request.Month;
             entity.Status = SalaryStatus.Draft;
+            entity.ApprovedDate = null;
+            entity.ApprovedBy = null;
+            entity.PayslipEmailedAt = null;
             entity.StandardWorkingDays = item.StandardWorkingDays;
             entity.ActualWorkingDays = item.ActualWorkingDays;
             entity.BasicSalary = item.BasicSalaryPaid;
@@ -251,7 +256,9 @@ namespace HrmApi.Application.Features.Salaries.Commands
         public int Month { get; set; }
         public Guid? CompanyId { get; set; }
         public Guid? BranchId { get; set; }
-        public bool GeneratePayslipHtml { get; set; } = true;
+
+        /// <summary>Đã xem các lỗi khi rà kỳ lương và vẫn muốn chốt.</summary>
+        public bool IgnoreIssues { get; set; }
     }
 
     public class FinalizePayrollPeriodCommandHandler : IRequestHandler<FinalizePayrollPeriodCommand, int>
@@ -260,6 +267,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
         private readonly IActionLogService _actionLog;
         private readonly ICurrentUserService _currentUser;
         private readonly IWebhookDeliveryService _webhooks;
+        private readonly IMediator _mediator;
         private readonly INotificationService _notifications;
 
         public FinalizePayrollPeriodCommandHandler(
@@ -267,8 +275,10 @@ namespace HrmApi.Application.Features.Salaries.Commands
             IActionLogService actionLog,
             ICurrentUserService currentUser,
             IWebhookDeliveryService webhooks,
-            INotificationService notifications)
+            INotificationService notifications,
+            IMediator mediator)
         {
+            _mediator = mediator;
             _context = context;
             _actionLog = actionLog;
             _currentUser = currentUser;
@@ -306,6 +316,23 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 throw new BusinessException("Không có phiếu DRAFT/PROCESSING để chốt.");
             }
 
+            if (!request.IgnoreIssues)
+            {
+                PayrollReviewDto review = await _mediator.Send(new ReviewPayrollPeriodQuery
+                {
+                    Year = request.Year,
+                    Month = request.Month,
+                    CompanyId = request.CompanyId,
+                    BranchId = request.BranchId,
+                }, cancellationToken);
+                if (review.ErrorCount > 0)
+                {
+                    PayrollIssueDto first = review.Issues[0];
+                    throw new BusinessException(
+                        $"Kỳ lương còn {review.ErrorCount} lỗi cần xử lý trước khi chốt, ví dụ {first.EmployeeCode}: {first.Message}");
+                }
+            }
+
             string actor = _currentUser.UserId?.ToString() ?? "system";
             DateTime now = DateTime.UtcNow;
             foreach (SalaryEntity salary in salaries)
@@ -315,11 +342,6 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 salary.ApprovedBy = actor;
                 salary.UpdatedAt = now;
                 salary.UpdatedBy = _currentUser.UserId;
-
-                if (request.GeneratePayslipHtml && string.IsNullOrWhiteSpace(salary.PayslipFileUrl))
-                {
-                    salary.PayslipFileUrl = $"/api/v1/salary/payslip-html?id={salary.Id}";
-                }
             }
 
             await SalaryApproval.ApplySlipsAsync(_context, salaries, cancellationToken);
@@ -522,7 +544,8 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 {
                     item.ExistingSalaryId = existing.Id;
                     item.ExistingStatus = existing.Status;
-                    if (existing.Status is not (SalaryStatus.Draft or SalaryStatus.Processing))
+                    // Phiếu đã hủy được tính lại trên chính phiếu đó, vì mỗi người mỗi kỳ chỉ có một phiếu
+                    if (existing.Status is not (SalaryStatus.Draft or SalaryStatus.Processing or SalaryStatus.Cancelled))
                     {
                         item.CanCreate = false;
                         item.SkipReason = $"Đã có phiếu {existing.Status}";

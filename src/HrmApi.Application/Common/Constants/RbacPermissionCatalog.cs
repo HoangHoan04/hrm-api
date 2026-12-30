@@ -272,6 +272,8 @@ namespace HrmApi.Application.Common.Constants
             A(PermissionCodes.PayrollAdvanceCreate, "Tạo mới", "PAYROLL_ADVANCE", "CREATE");
             A(PermissionCodes.PayrollAdvanceApprove, "Duyệt", "PAYROLL_ADVANCE", "APPROVE");
             A(PermissionCodes.PayrollAdvanceManage, "Quản lý", "PAYROLL_ADVANCE", "MANAGE");
+            A(PermissionCodes.PayrollInquiryView, "Xem", "PAYROLL_INQUIRY", "VIEW");
+            A(PermissionCodes.PayrollInquiryReply, "Trả lời", "PAYROLL_INQUIRY", "REPLY");
             A(PermissionCodes.PayrollAdjustmentView, "Xem", "PAYROLL_ADJUSTMENT", "VIEW");
             A(PermissionCodes.PayrollAdjustmentManage, "Quản lý", "PAYROLL_ADJUSTMENT", "MANAGE");
 
@@ -396,6 +398,7 @@ namespace HrmApi.Application.Common.Constants
             PermissionCodes.PayrollAllowanceView, PermissionCodes.PayrollAllowanceManage,
             PermissionCodes.PayrollAdvanceView, PermissionCodes.PayrollAdvanceCreate, PermissionCodes.PayrollAdvanceApprove, PermissionCodes.PayrollAdvanceManage,
             PermissionCodes.PayrollAdjustmentView, PermissionCodes.PayrollAdjustmentManage,
+            PermissionCodes.PayrollInquiryView, PermissionCodes.PayrollInquiryReply,
             PermissionCodes.RecruitmentView, PermissionCodes.RecruitmentManage,
             PermissionCodes.RecruitmentHeadcountView, PermissionCodes.RecruitmentHeadcountUpdate,
             PermissionCodes.RecruitmentJdView, PermissionCodes.RecruitmentJdCreate, PermissionCodes.RecruitmentJdUpdate, PermissionCodes.RecruitmentJdDelete,

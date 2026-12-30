@@ -37,6 +37,8 @@ namespace HrmApi.Infrastructure
             services.AddScoped<IPasswordHasherService, PasswordHasherService>();
             services.AddSingleton<IAccessTokenService, JwtTokenService>();
             services.AddScoped<IEmailService, EmailService>();
+            services.AddSingleton<IPayslipPdfRenderer, PayslipPdfRenderer>();
+            services.AddScoped<HrmApi.Application.Features.Salaries.PayslipBuilder>();
             services.AddScoped<INotificationService, NotificationService>();
             services.AddScoped<ISoftDeletePurger, SoftDeletePurger>();
             services.AddHttpClient(nameof(UploadFileService));

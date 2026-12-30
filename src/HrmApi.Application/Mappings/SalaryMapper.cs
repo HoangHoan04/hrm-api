@@ -53,6 +53,7 @@ namespace HrmApi.Application.Mappings
                 InsuranceSalary = entity.InsuranceSalary,
                 Currency = entity.Currency,
                 PayslipFileUrl = entity.PayslipFileUrl,
+                PayslipEmailedAt = entity.PayslipEmailedAt,
                 ApprovedDate = entity.ApprovedDate,
                 ApprovedBy = entity.ApprovedBy,
                 PaidDate = entity.PaidDate,

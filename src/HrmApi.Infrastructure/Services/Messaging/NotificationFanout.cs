@@ -105,7 +105,9 @@ public sealed class NotificationFanout(IApplicationDbContext context, ILogger<No
         {
             case NotificationChannel.Email when emailAddress != null:
                 var subject = NotificationTemplateRenderer.Render(template.Subject ?? "{{title}}", values).ReplaceLineEndings(" ");
-                return Create(notification, OutboxChannel.Email, emailAddress, subject, NotificationTemplateRenderer.Render(template.Body, values, html: true));
+                var email = Create(notification, OutboxChannel.Email, emailAddress, subject, NotificationTemplateRenderer.Render(template.Body, values, html: true));
+                email.PayslipSalaryId = notification is { Type: NotificationType.Payslip, TargetType: "SALARY" } ? notification.TargetId : null;
+                return email;
             case NotificationChannel.Sms when phone != null:
                 return Create(notification, OutboxChannel.Sms, phone, null, NotificationTemplateRenderer.Render(template.Body, values));
             case NotificationChannel.Zalo when phone != null:
