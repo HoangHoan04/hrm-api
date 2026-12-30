@@ -243,9 +243,9 @@ namespace HrmApi.Application.Features.Discipline
                 return false;
             }
 
-            if (entity.Status == ViolationStatus.Confirmed)
+            if (entity.Status is ViolationStatus.Pending or ViolationStatus.Confirmed)
             {
-                throw new BusinessException("Biên bản đã xác nhận — không sửa.");
+                throw new BusinessException("Biên bản đang duyệt hoặc đã xác nhận, không sửa được.");
             }
 
             request.Code ??= entity.Code;
@@ -293,9 +293,9 @@ namespace HrmApi.Application.Features.Discipline
                 return false;
             }
 
-            if (entity.Status == ViolationStatus.Confirmed)
+            if (entity.Status is ViolationStatus.Pending or ViolationStatus.Confirmed)
             {
-                throw new BusinessException("Biên bản đã xác nhận — không sửa.");
+                throw new BusinessException("Biên bản đang duyệt hoặc đã xác nhận, không sửa được.");
             }
 
             entity.IsDeleted = true;
@@ -342,14 +342,60 @@ namespace HrmApi.Application.Features.Discipline
                 throw new BusinessException("Chỉ xác nhận biên bản ở trạng thái DRAFT.");
             }
 
-            entity.Status = ViolationStatus.Confirmed;
+            Guid? instanceId = await _workflow.StartAsync(
+                WorkflowEntityType.Discipline, entity.Id, entity.CompanyId, cancellationToken);
+            entity.Status = instanceId.HasValue ? ViolationStatus.Pending : ViolationStatus.Confirmed;
             entity.UpdatedAt = DateTime.UtcNow;
             entity.UpdatedBy = _currentUser.UserId;
             _ = await _context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+    }
 
-            _ = await _workflow.StartAsync(
-                WorkflowEntityType.Discipline, entity.Id, entity.CompanyId, cancellationToken);
+    /// <summary>Duyệt hoặc trả lại biên bản đang qua quy trình. Trả lại thì biên bản về nháp.</summary>
+    public class ReviewViolationCommand : IdRequest, IRequest<bool>
+    {
+        public bool Approve { get; set; }
+        public string? Note { get; set; }
+    }
 
+    public class ReviewViolationCommandHandler : IRequestHandler<ReviewViolationCommand, bool>
+    {
+        private readonly IApplicationDbContext _context;
+        private readonly ICurrentUserService _currentUser;
+        private readonly IWorkflowEngine _workflow;
+
+        public ReviewViolationCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IWorkflowEngine workflow)
+        {
+            _context = context;
+            _currentUser = currentUser;
+            _workflow = workflow;
+        }
+
+        public async Task<bool> Handle(ReviewViolationCommand request, CancellationToken cancellationToken)
+        {
+            ViolationEntity? entity = await _context.ViolationEntities
+                .FirstOrDefaultAsync(x => x.Id == request.Id && !x.IsDeleted, cancellationToken);
+            if (entity == null)
+            {
+                return false;
+            }
+
+            // Biên bản xác nhận từ trước bản này vẫn có thể còn quy trình đang chạy
+            if (entity.Status is not (ViolationStatus.Pending or ViolationStatus.Confirmed))
+            {
+                throw new BusinessException("Biên bản không ở trạng thái chờ duyệt.");
+            }
+
+            if (!await _workflow.DecideAsync(WorkflowEntityType.Discipline, entity.Id, request.Approve, request.Note, cancellationToken))
+            {
+                return true;
+            }
+
+            entity.Status = request.Approve ? ViolationStatus.Confirmed : ViolationStatus.Draft;
+            entity.UpdatedAt = DateTime.UtcNow;
+            entity.UpdatedBy = _currentUser.UserId;
+            _ = await _context.SaveChangesAsync(cancellationToken);
             return true;
         }
     }
@@ -360,10 +406,12 @@ namespace HrmApi.Application.Features.Discipline
     {
         private readonly IApplicationDbContext _context;
         private readonly ICurrentUserService _currentUser;
-        public CancelViolationCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+        private readonly IWorkflowEngine _workflow;
+        public CancelViolationCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IWorkflowEngine workflow)
         {
             _context = context;
             _currentUser = currentUser;
+            _workflow = workflow;
         }
 
         public async Task<bool> Handle(CancelViolationCommand request, CancellationToken cancellationToken)
@@ -375,12 +423,13 @@ namespace HrmApi.Application.Features.Discipline
                 return false;
             }
 
-            if (entity.Status is not (ViolationStatus.Draft or ViolationStatus.Confirmed))
+            if (entity.Status is not (ViolationStatus.Draft or ViolationStatus.Pending or ViolationStatus.Confirmed))
             {
                 throw new BusinessException("Chỉ hủy biên bản ở trạng thái DRAFT hoặc CONFIRMED.");
             }
 
             entity.Status = ViolationStatus.Cancelled;
+            await _workflow.CancelAsync(WorkflowEntityType.Discipline, entity.Id, cancellationToken);
             entity.UpdatedAt = DateTime.UtcNow;
             entity.UpdatedBy = _currentUser.UserId;
             _ = await _context.SaveChangesAsync(cancellationToken);

@@ -1,6 +1,11 @@
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.DTOs.Workflow;
-using HrmApi.Domain.Entities.Workflow;
+using HrmApi.Application.Features.AttendanceComplaints;
+using HrmApi.Application.Features.Discipline;
+using HrmApi.Application.Features.OvertimeRequests;
+using HrmApi.Application.Features.Recruitment;
+using HrmApi.Application.Features.RegisterDayOffs.Commands;
+using HrmApi.Application.Features.TransferEmployees.Commands;
 using HrmApi.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -73,76 +78,67 @@ namespace HrmApi.Application.Features.Workflow
 
     public class AdvanceWorkflowTaskCommand : AdvanceWorkflowTaskRequest, IRequest<bool> { }
 
-    public class AdvanceWorkflowTaskCommandHandler : IRequestHandler<AdvanceWorkflowTaskCommand, bool>
-    {
-        private readonly IApplicationDbContext _context;
-        private readonly IWorkflowEngine _engine;
-        private readonly ICurrentUserService _currentUser;
-
-        public AdvanceWorkflowTaskCommandHandler(
-            IApplicationDbContext context,
-            IWorkflowEngine engine,
-            ICurrentUserService currentUser)
-        {
-            _context = context;
-            _engine = engine;
-            _currentUser = currentUser;
-        }
-
-        public async Task<bool> Handle(AdvanceWorkflowTaskCommand request, CancellationToken cancellationToken)
-        {
-            WorkflowTaskEntity task = await _context.WorkflowTaskEntities.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == request.TaskId && !x.IsDeleted, cancellationToken)
-                ?? throw new BusinessException("Không tìm thấy task.");
-            return task.Status != WorkflowTaskStatus.Pending
-                ? throw new BusinessException("Task không còn PENDING.")
-                : await _engine.AdvanceAsync(
-                task.InstanceId,
-                approve: true,
-                request.Note,
-                _currentUser.UserId ?? Guid.Empty,
-                _currentUser.EmployeeId,
-                cancellationToken);
-        }
-    }
-
     public class RejectWorkflowTaskCommand : RejectWorkflowTaskRequest, IRequest<bool> { }
 
-    public class RejectWorkflowTaskCommandHandler : IRequestHandler<RejectWorkflowTaskCommand, bool>
+    /// <summary>
+    /// Duyệt từ hộp thư gọi đúng nghiệp vụ duyệt của từng loại đơn. Việc kiểm tra người duyệt nằm ở IWorkflowEngine.DecideAsync.
+    /// </summary>
+    public class DecideWorkflowTaskCommandHandler :
+        IRequestHandler<AdvanceWorkflowTaskCommand, bool>,
+        IRequestHandler<RejectWorkflowTaskCommand, bool>
     {
         private readonly IApplicationDbContext _context;
-        private readonly IWorkflowEngine _engine;
-        private readonly ICurrentUserService _currentUser;
+        private readonly ISender _sender;
 
-        public RejectWorkflowTaskCommandHandler(
-            IApplicationDbContext context,
-            IWorkflowEngine engine,
-            ICurrentUserService currentUser)
+        public DecideWorkflowTaskCommandHandler(IApplicationDbContext context, ISender sender)
         {
             _context = context;
-            _engine = engine;
-            _currentUser = currentUser;
+            _sender = sender;
         }
 
-        public async Task<bool> Handle(RejectWorkflowTaskCommand request, CancellationToken cancellationToken)
+        public Task<bool> Handle(AdvanceWorkflowTaskCommand request, CancellationToken cancellationToken)
         {
-            if (string.IsNullOrWhiteSpace(request.Note))
+            return DecideAsync(request.TaskId, true, request.Note, cancellationToken);
+        }
+
+        public Task<bool> Handle(RejectWorkflowTaskCommand request, CancellationToken cancellationToken)
+        {
+            return string.IsNullOrWhiteSpace(request.Note)
+                ? throw new BusinessException("Vui lòng nhập lý do từ chối.")
+                : DecideAsync(request.TaskId, false, request.Note, cancellationToken);
+        }
+
+        private async Task<bool> DecideAsync(Guid taskId, bool approve, string? note, CancellationToken cancellationToken)
+        {
+            var task = await (
+                from t in _context.WorkflowTaskEntities.AsNoTracking()
+                join i in _context.WorkflowInstanceEntities.AsNoTracking() on t.InstanceId equals i.Id
+                where t.Id == taskId && !t.IsDeleted && !i.IsDeleted
+                select new { t.Status, InstanceStatus = i.Status, i.EntityType, i.EntityId })
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new BusinessException("Không tìm thấy việc cần duyệt.");
+            if (task.Status != WorkflowTaskStatus.Pending || task.InstanceStatus != WorkflowInstanceStatus.Running)
             {
-                throw new BusinessException("Vui lòng nhập lý do từ chối.");
+                throw new BusinessException("Việc này đã được xử lý.");
             }
 
-            WorkflowTaskEntity task = await _context.WorkflowTaskEntities.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == request.TaskId && !x.IsDeleted, cancellationToken)
-                ?? throw new BusinessException("Không tìm thấy task.");
-            return task.Status != WorkflowTaskStatus.Pending
-                ? throw new BusinessException("Task không còn PENDING.")
-                : await _engine.AdvanceAsync(
-                task.InstanceId,
-                approve: false,
-                request.Note,
-                _currentUser.UserId ?? Guid.Empty,
-                _currentUser.EmployeeId,
-                cancellationToken);
+            Guid id = task.EntityId;
+            IRequest<bool> command = task.EntityType switch
+            {
+                WorkflowEntityType.Leave when approve => new ApproveRegisterDayOffCommand { Id = id, ApproverNote = note },
+                WorkflowEntityType.Leave => new RejectRegisterDayOffCommand { Id = id, ApproverNote = note },
+                WorkflowEntityType.Ot => new ReviewOvertimeRequestCommand { Id = id, Approve = approve, ApproverNote = note },
+                WorkflowEntityType.Complaint => new ReviewAttendanceComplaintCommand { Id = id, Approve = approve, ApproverNote = note },
+                WorkflowEntityType.Transfer when approve => new ApproveTransferEmployeeCommand { Id = id, Note = note },
+                WorkflowEntityType.Transfer => new RejectTransferEmployeeCommand { Id = id, Note = note },
+                WorkflowEntityType.Discipline => new ReviewViolationCommand { Id = id, Approve = approve, Note = note },
+                WorkflowEntityType.RecruitmentRequest when approve => new ApproveRecruitmentRequestCommand { Id = id, ApprovalNote = note },
+                WorkflowEntityType.RecruitmentRequest => new RejectRecruitmentRequestCommand { Id = id, ApprovalNote = note },
+                _ => throw new BusinessException("Loại đơn không được hỗ trợ."),
+            };
+            return await _sender.Send(command, cancellationToken)
+                ? true
+                : throw new BusinessException("Không tìm thấy đơn cần duyệt.");
         }
     }
 }

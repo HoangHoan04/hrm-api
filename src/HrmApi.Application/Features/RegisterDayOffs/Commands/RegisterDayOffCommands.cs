@@ -86,7 +86,7 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
 
             if (config.MinNoticeDays > 0)
             {
-                DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+                DateOnly today = BusinessDateHelper.Today();
                 DateOnly minFrom = today.AddDays(config.MinNoticeDays);
                 if (request.FromDate < minFrom)
                 {
@@ -228,6 +228,11 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
                 }
             }
 
+            if (!await _workflow.DecideAsync(WorkflowEntityType.Leave, entity.Id, approve: true, request.ApproverNote, cancellationToken))
+            {
+                return true;
+            }
+
             entity.Status = DayOffStatus.APPROVED;
             entity.ApproverId = actorEmployeeId;
             entity.ApprovedAt = DateTime.UtcNow;
@@ -238,15 +243,6 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
             await LeaveBalanceHelper.ApplyApprovedUsageAsync(_context, entity, cancellationToken);
             await SyncTimekeepingLeaveAsync(_context, entity, overwritePunches: false, cancellationToken);
             _ = await _context.SaveChangesAsync(cancellationToken);
-
-            _ = await _workflow.AdvanceForEntityAsync(
-                Domain.Enums.WorkflowEntityType.Leave,
-                entity.Id,
-                approve: true,
-                request.ApproverNote,
-                _currentUser.UserId ?? Guid.Empty,
-                actorEmployeeId,
-                cancellationToken);
 
             _ = await _notificationService.CreateNotifyForEmployeeAsync(
                 employeeId: entity.EmployeeId,
@@ -408,6 +404,8 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
             await ApproveRegisterDayOffCommandHandler.EnsureCanDecideAsync(
                 _context, entity, _currentUser.EmployeeId, request.AsAdmin, cancellationToken);
 
+            _ = await _workflow.DecideAsync(WorkflowEntityType.Leave, entity.Id, approve: false, request.ApproverNote, cancellationToken);
+
             entity.Status = DayOffStatus.REJECTED;
             entity.ApproverId = _currentUser.EmployeeId;
             entity.ApprovedAt = DateTime.UtcNow;
@@ -415,15 +413,6 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
             entity.UpdatedBy = _currentUser.UserId ?? _currentUser.EmployeeId;
             entity.UpdatedAt = DateTime.UtcNow;
             _ = await _context.SaveChangesAsync(cancellationToken);
-
-            _ = await _workflow.AdvanceForEntityAsync(
-                Domain.Enums.WorkflowEntityType.Leave,
-                entity.Id,
-                approve: false,
-                request.ApproverNote,
-                _currentUser.UserId ?? Guid.Empty,
-                _currentUser.EmployeeId,
-                cancellationToken);
 
             _ = await _notificationService.CreateNotifyForEmployeeAsync(
                 employeeId: entity.EmployeeId,
@@ -457,11 +446,13 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
     {
         private readonly IApplicationDbContext _context;
         private readonly ICurrentUserService _currentUser;
+        private readonly IWorkflowEngine _workflow;
 
-        public CancelRegisterDayOffCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+        public CancelRegisterDayOffCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IWorkflowEngine workflow)
         {
             _context = context;
             _currentUser = currentUser;
+            _workflow = workflow;
         }
 
         public async Task<bool> Handle(CancelRegisterDayOffCommand request, CancellationToken cancellationToken)
@@ -494,7 +485,7 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
                     throw new BusinessException("Chỉ có thể hủy đơn đang chờ duyệt hoặc đã duyệt.");
                 }
 
-                if (entity.Status == DayOffStatus.APPROVED && entity.FromDate < DateOnly.FromDateTime(DateTime.UtcNow))
+                if (entity.Status == DayOffStatus.APPROVED && entity.FromDate < BusinessDateHelper.Today())
                 {
                     throw new BusinessException("Không thể hủy đơn đã duyệt có ngày bắt đầu trong quá khứ.");
                 }
@@ -507,6 +498,7 @@ namespace HrmApi.Application.Features.RegisterDayOffs.Commands
 
             bool wasApproved = entity.Status == DayOffStatus.APPROVED;
             entity.Status = DayOffStatus.CANCELLED;
+            await _workflow.CancelAsync(WorkflowEntityType.Leave, entity.Id, cancellationToken);
             entity.CancelReason = string.IsNullOrWhiteSpace(request.CancelReason) ? null : request.CancelReason.Trim();
             entity.UpdatedBy = _currentUser.UserId ?? actorEmployeeId;
             entity.UpdatedAt = DateTime.UtcNow;

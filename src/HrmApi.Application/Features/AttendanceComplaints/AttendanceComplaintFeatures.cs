@@ -312,17 +312,20 @@ namespace HrmApi.Application.Features.AttendanceComplaints
         private readonly ICurrentUserService _currentUser;
         private readonly IActionLogService _actionLog;
         private readonly IAttendanceRuleService _rules;
+        private readonly IWorkflowEngine _workflow;
 
         public ReviewAttendanceComplaintCommandHandler(
             IApplicationDbContext context,
             ICurrentUserService currentUser,
             IActionLogService actionLog,
-            IAttendanceRuleService rules)
+            IAttendanceRuleService rules,
+            IWorkflowEngine workflow)
         {
             _context = context;
             _currentUser = currentUser;
             _actionLog = actionLog;
             _rules = rules;
+            _workflow = workflow;
         }
 
         public async Task<bool> Handle(ReviewAttendanceComplaintCommand request, CancellationToken cancellationToken)
@@ -348,6 +351,8 @@ namespace HrmApi.Application.Features.AttendanceComplaints
                     throw new BusinessException("Vui lòng nhập lý do từ chối.");
                 }
 
+                _ = await _workflow.DecideAsync(WorkflowEntityType.Complaint, entity.Id, approve: false, request.ApproverNote, cancellationToken);
+
                 entity.Status = AttendanceComplaintStatus.REJECTED;
                 entity.ApproverNote = request.ApproverNote.Trim();
                 entity.ApproverId = _currentUser.EmployeeId;
@@ -370,6 +375,11 @@ namespace HrmApi.Application.Features.AttendanceComplaints
             TimeSpan? checkOutTime = request.OverrideCheckOutTime ?? entity.RequestedCheckOutTime;
             CreateAttendanceComplaintCommandHandler.ValidateRequestedTimes(
                 entity.ComplaintType, checkInTime, checkOutTime);
+
+            if (!await _workflow.DecideAsync(WorkflowEntityType.Complaint, entity.Id, approve: true, request.ApproverNote, cancellationToken))
+            {
+                return true;
+            }
 
             EmployeeEntity employee = await _rules.ResolveEmployeeAsync(entity.EmployeeId, cancellationToken);
             WorkWindowResult window = await _rules.ResolveWorkWindowAsync(employee, entity.WorkDate, cancellationToken);

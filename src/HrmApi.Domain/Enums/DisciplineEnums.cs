@@ -11,6 +11,8 @@ namespace HrmApi.Domain.Enums
     public static class ViolationStatus
     {
         public const string Draft = "DRAFT";
+        /// <summary>Đang qua các bước duyệt của quy trình.</summary>
+        public const string Pending = "PENDING";
         public const string Confirmed = "CONFIRMED";
         public const string Cancelled = "CANCELLED";
     }

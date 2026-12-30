@@ -270,15 +270,18 @@ namespace HrmApi.Application.Features.OvertimeRequests
     {
         private readonly IApplicationDbContext _context;
         private readonly ICurrentUserService _currentUser;
+        private readonly IWorkflowEngine _workflow;
         private readonly IActionLogService _actionLog;
 
         public CancelOvertimeRequestCommandHandler(
             IApplicationDbContext context,
             ICurrentUserService currentUser,
-            IActionLogService actionLog)
+            IActionLogService actionLog,
+            IWorkflowEngine workflow)
         {
             _context = context;
             _currentUser = currentUser;
+            _workflow = workflow;
             _actionLog = actionLog;
         }
 
@@ -298,6 +301,7 @@ namespace HrmApi.Application.Features.OvertimeRequests
 
             var old = OvertimeRequestMapper.ToLogObject(entity);
             entity.Status = OvertimeRequestStatus.Cancelled;
+            await _workflow.CancelAsync(WorkflowEntityType.Ot, entity.Id, cancellationToken);
             if (!string.IsNullOrWhiteSpace(request.Reason))
             {
                 entity.ApproverNote = request.Reason.Trim();
@@ -380,6 +384,8 @@ namespace HrmApi.Application.Features.OvertimeRequests
                     throw new BusinessException("Vui lòng nhập lý do từ chối.");
                 }
 
+                _ = await _workflow.DecideAsync(WorkflowEntityType.Ot, entity.Id, approve: false, request.ApproverNote, cancellationToken);
+
                 entity.Status = OvertimeRequestStatus.Rejected;
                 entity.ApproverNote = request.ApproverNote.Trim();
                 entity.ApproverId = _currentUser.EmployeeId;
@@ -395,15 +401,6 @@ namespace HrmApi.Application.Features.OvertimeRequests
                     old,
                     OvertimeRequestMapper.ToLogObject(entity),
                     "Từ chối đơn OT");
-
-                _ = await _workflow.AdvanceForEntityAsync(
-                    WorkflowEntityType.Ot,
-                    entity.Id,
-                    approve: false,
-                    request.ApproverNote,
-                    _currentUser.UserId ?? Guid.Empty,
-                    _currentUser.EmployeeId,
-                    cancellationToken);
 
                 _ = await _notificationService.CreateNotifyForEmployeeAsync(
                     employeeId: entity.EmployeeId,
@@ -430,6 +427,11 @@ namespace HrmApi.Application.Features.OvertimeRequests
                 throw new BusinessException("Số phút OT duyệt phải > 0.");
             }
 
+            if (!await _workflow.DecideAsync(WorkflowEntityType.Ot, entity.Id, approve: true, request.ApproverNote, cancellationToken))
+            {
+                return true;
+            }
+
             entity.Status = OvertimeRequestStatus.Approved;
             entity.ApprovedMinutes = request.ApprovedMinutes ?? entity.RequestedMinutes;
             entity.ApproverNote = string.IsNullOrWhiteSpace(request.ApproverNote) ? null : request.ApproverNote.Trim();
@@ -450,15 +452,6 @@ namespace HrmApi.Application.Features.OvertimeRequests
                 old,
                 OvertimeRequestMapper.ToLogObject(entity),
                 "Duyệt đơn OT");
-
-            _ = await _workflow.AdvanceForEntityAsync(
-                WorkflowEntityType.Ot,
-                entity.Id,
-                approve: true,
-                request.ApproverNote,
-                _currentUser.UserId ?? Guid.Empty,
-                _currentUser.EmployeeId,
-                cancellationToken);
 
             _ = await _notificationService.CreateNotifyForEmployeeAsync(
                 employeeId: entity.EmployeeId,

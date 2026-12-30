@@ -340,10 +340,12 @@ namespace HrmApi.Application.Features.Recruitment
     {
         private readonly IApplicationDbContext _context;
         private readonly ICurrentUserService _currentUser;
-        public ApproveRecruitmentRequestCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+        private readonly IWorkflowEngine _workflow;
+        public ApproveRecruitmentRequestCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IWorkflowEngine workflow)
         {
             _context = context;
             _currentUser = currentUser;
+            _workflow = workflow;
         }
 
         public async Task<bool> Handle(ApproveRecruitmentRequestCommand request, CancellationToken cancellationToken)
@@ -358,6 +360,11 @@ namespace HrmApi.Application.Features.Recruitment
             if (entity.Status != RecruitmentRequestStatus.Pending)
             {
                 throw new BusinessException("Chỉ duyệt yêu cầu ở trạng thái PENDING.");
+            }
+
+            if (!await _workflow.DecideAsync(WorkflowEntityType.RecruitmentRequest, entity.Id, approve: true, request.ApprovalNote, cancellationToken))
+            {
+                return true;
             }
 
             entity.Status = RecruitmentRequestStatus.Approved;
@@ -377,10 +384,12 @@ namespace HrmApi.Application.Features.Recruitment
     {
         private readonly IApplicationDbContext _context;
         private readonly ICurrentUserService _currentUser;
-        public RejectRecruitmentRequestCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser)
+        private readonly IWorkflowEngine _workflow;
+        public RejectRecruitmentRequestCommandHandler(IApplicationDbContext context, ICurrentUserService currentUser, IWorkflowEngine workflow)
         {
             _context = context;
             _currentUser = currentUser;
+            _workflow = workflow;
         }
 
         public async Task<bool> Handle(RejectRecruitmentRequestCommand request, CancellationToken cancellationToken)
@@ -396,6 +405,8 @@ namespace HrmApi.Application.Features.Recruitment
             {
                 throw new BusinessException("Chỉ từ chối yêu cầu ở trạng thái PENDING.");
             }
+
+            _ = await _workflow.DecideAsync(WorkflowEntityType.RecruitmentRequest, entity.Id, approve: false, request.ApprovalNote, cancellationToken);
 
             entity.Status = RecruitmentRequestStatus.Rejected;
             entity.ApprovedByEmployeeId = _currentUser.EmployeeId;
