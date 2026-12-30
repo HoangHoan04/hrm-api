@@ -37,7 +37,7 @@ API nằm dưới `/api/v1`, phần cho ứng dụng di động ở `/api/v1/mob
 Cần .NET SDK 10 và PostgreSQL 14 trở lên. Lưu bí mật bằng User Secrets của .NET (nằm ngoài thư mục mã nguồn), chạy từ thư mục gốc của repo:
 
 ```bash
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=HrmApiDb;Username=postgres;Password=<mật khẩu>;Encoding=UTF8" --project src/HrmApi.WebApi
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=hrm_dev;Username=postgres;Password=<mật khẩu>;Encoding=UTF8" --project src/HrmApi.WebApi
 dotnet user-secrets set "JwtSettings:Secret" "<chuỗi ngẫu nhiên từ 32 byte>" --project src/HrmApi.WebApi
 dotnet user-secrets set "AuthSettings:DefaultEmployeePassword" "<mật khẩu ban đầu của nhân viên>" --project src/HrmApi.WebApi
 dotnet user-secrets set "Seed:Admin:Password" "<mật khẩu lần đầu của admin>" --project src/HrmApi.WebApi
@@ -49,9 +49,11 @@ Rồi khởi động:
 dotnet run --project src/HrmApi.WebApi --launch-profile http
 ```
 
-Swagger ở <http://localhost:5036/swagger>. Khi khởi động, API chờ PostgreSQL sẵn sàng (tối đa 30 lần thử), tạo cơ sở dữ liệu `HrmApiDb` nếu chưa có và chạy các migration còn thiếu.
+Swagger ở <http://localhost:5036/swagger>. Khi khởi động, API chờ PostgreSQL sẵn sàng (tối đa 30 lần thử), tạo cơ sở dữ liệu `hrm_dev` nếu chưa có và chạy các migration còn thiếu.
 
 Cơ sở dữ liệu mới có sẵn tài khoản quản trị `admin`, mật khẩu lần đầu lấy từ `Seed:Admin:Password` và phải đổi khi đăng nhập. Nếu để trống, `admin` chưa đăng nhập được cho tới khi đặt biến này và khởi động lại. Nhân viên đăng nhập bằng email công ty; mật khẩu ban đầu lấy từ `AuthSettings:DefaultEmployeePassword` và phải đổi ở lần đầu.
+
+> Tên cơ sở dữ liệu trên máy dev thống nhất cho cả bộ ERP: `hrm_dev`, `crm_dev`, `wms_dev`, `core_dev`. Máy đang có `HrmApiDb` thì tắt API rồi đổi tên để giữ dữ liệu: `ALTER DATABASE "HrmApiDb" RENAME TO hrm_dev;` (chạy khi đang kết nối vào database `postgres`), sau đó chạy lại lệnh `user-secrets set` đầu tiên ở trên.
 
 > `thoho-core-api` cũng dùng cổng 5036. Muốn chạy cả hai thì đổi cổng một bên, ví dụ thêm `-- --urls http://localhost:5136` vào lệnh trên, rồi sửa địa chỉ API ở ứng dụng tương ứng.
 
