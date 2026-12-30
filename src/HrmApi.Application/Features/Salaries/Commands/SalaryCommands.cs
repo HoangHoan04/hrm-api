@@ -145,6 +145,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                         ItemName = string.IsNullOrWhiteSpace(item.ItemName) ? item.ItemCode.Trim() : item.ItemName.Trim(),
                         Amount = Math.Abs(item.Amount ?? 0),
                         DisplayOrder = item.DisplayOrder ?? order++,
+                        IsTaxable = item.IsTaxable ?? entity.LineItems?.FirstOrDefault(x => x.ItemCode == item.ItemCode.Trim().ToUpperInvariant())?.IsTaxable ?? true,
                         Note = string.IsNullOrWhiteSpace(item.Note) ? null : item.Note.Trim(),
                         IsDeleted = false,
                         CreatedAt = DateTime.UtcNow,

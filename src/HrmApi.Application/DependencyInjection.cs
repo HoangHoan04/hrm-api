@@ -39,6 +39,9 @@ namespace HrmApi.Application
             _ = services.AddScoped<HrmApi.Application.Features.EContracts.EContractService>();
             _ = services.AddScoped<HrmApi.Application.Features.Processes.EmployeeProcessService>();
 
+            _ = services.AddScoped<HrmApi.Application.Features.VariablePay.SalaryFormulaService>();
+            _ = services.AddScoped<HrmApi.Application.Features.VariablePay.PieceWorkService>();
+
             _ = services.AddSingleton<CustomFieldCache>();
             _ = services.AddScoped<CustomFieldService>();
             _ = services.AddScoped<CoreLoginService>();

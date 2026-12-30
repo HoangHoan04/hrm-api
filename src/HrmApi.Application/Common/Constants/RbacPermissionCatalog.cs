@@ -274,6 +274,8 @@ namespace HrmApi.Application.Common.Constants
             A(PermissionCodes.PayrollAdvanceManage, "Quản lý", "PAYROLL_ADVANCE", "MANAGE");
             A(PermissionCodes.HrProcessView, "Xem", "HUMAN_RESOURCE_PROCESS", "VIEW");
             A(PermissionCodes.HrProcessManage, "Quản lý", "HUMAN_RESOURCE_PROCESS", "MANAGE");
+            A(PermissionCodes.PayrollPieceworkView, "Xem", "PAYROLL_PIECEWORK", "VIEW");
+            A(PermissionCodes.PayrollPieceworkManage, "Quản lý", "PAYROLL_PIECEWORK", "MANAGE");
             A(PermissionCodes.PayrollInquiryView, "Xem", "PAYROLL_INQUIRY", "VIEW");
             A(PermissionCodes.PayrollInquiryReply, "Trả lời", "PAYROLL_INQUIRY", "REPLY");
             A(PermissionCodes.PayrollAdjustmentView, "Xem", "PAYROLL_ADJUSTMENT", "VIEW");
@@ -401,6 +403,7 @@ namespace HrmApi.Application.Common.Constants
             PermissionCodes.PayrollAdvanceView, PermissionCodes.PayrollAdvanceCreate, PermissionCodes.PayrollAdvanceApprove, PermissionCodes.PayrollAdvanceManage,
             PermissionCodes.PayrollAdjustmentView, PermissionCodes.PayrollAdjustmentManage,
             PermissionCodes.HrProcessView, PermissionCodes.HrProcessManage,
+            PermissionCodes.PayrollPieceworkView, PermissionCodes.PayrollPieceworkManage,
             PermissionCodes.PayrollInquiryView, PermissionCodes.PayrollInquiryReply,
             PermissionCodes.RecruitmentView, PermissionCodes.RecruitmentManage,
             PermissionCodes.RecruitmentHeadcountView, PermissionCodes.RecruitmentHeadcountUpdate,
@@ -448,6 +451,7 @@ namespace HrmApi.Application.Common.Constants
             PermissionCodes.OperateLeaveView,
             PermissionCodes.OperateLeaveApprove,
             PermissionCodes.OperateLeaveReject,
+            PermissionCodes.PayrollPieceworkView,
             PermissionCodes.WorkflowView, PermissionCodes.WorkflowInbox,
             PermissionCodes.MobileAccess,
         ];

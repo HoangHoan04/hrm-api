@@ -64,6 +64,10 @@ namespace HrmApi.Infrastructure.Persistence
         public DbSet<ProcessTemplateItemEntity> ProcessTemplateItemEntities { get; set; }
         public DbSet<EmployeeProcessEntity> EmployeeProcessEntities { get; set; }
         public DbSet<EmployeeProcessTaskEntity> EmployeeProcessTaskEntities { get; set; }
+        public DbSet<SalaryFormulaEntity> SalaryFormulaEntities { get; set; }
+        public DbSet<PieceRateEntity> PieceRateEntities { get; set; }
+        public DbSet<PieceWorkEntity> PieceWorkEntities { get; set; }
+        public DbSet<CommissionEntity> CommissionEntities { get; set; }
         public DbSet<SalaryInquiryEntity> SalaryInquiryEntities { get; set; }
         public DbSet<SalaryInquiryMessageEntity> SalaryInquiryMessageEntities { get; set; }
         public DbSet<SalaryLineItemEntity> SalaryLineItemEntities { get; set; }
@@ -1020,6 +1024,24 @@ namespace HrmApi.Infrastructure.Persistence
             {
                 _ = entity.HasOne(x => x.AssigneeEmployee).WithMany().HasForeignKey(x => x.AssigneeEmployeeId).OnDelete(DeleteBehavior.SetNull);
                 _ = entity.HasIndex(x => new { x.DoneAt, x.DueDate });
+            });
+
+            _ = modelBuilder.Entity<SalaryFormulaEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.SalaryConfig).WithMany().HasForeignKey(x => x.SalaryConfigId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasIndex(x => x.Code);
+            });
+            _ = modelBuilder.Entity<PieceRateEntity>(entity => _ = entity.HasIndex(x => x.Code));
+            _ = modelBuilder.Entity<PieceWorkEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasOne(x => x.PieceRate).WithMany().HasForeignKey(x => x.PieceRateId).OnDelete(DeleteBehavior.Restrict);
+                _ = entity.HasIndex(x => new { x.WorkDate, x.EmployeeId });
+            });
+            _ = modelBuilder.Entity<CommissionEntity>(entity =>
+            {
+                _ = entity.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+                _ = entity.HasIndex(x => new { x.Year, x.Month, x.EmployeeId });
             });
 
             _ = modelBuilder.Entity<SalaryInquiryEntity>(entity =>

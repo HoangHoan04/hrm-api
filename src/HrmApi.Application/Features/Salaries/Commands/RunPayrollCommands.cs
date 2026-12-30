@@ -2,6 +2,7 @@ using HrmApi.Application.Common.Helpers;
 using HrmApi.Application.Common.Interfaces;
 using HrmApi.Application.DTOs.Notification;
 using HrmApi.Application.DTOs.Salary;
+using HrmApi.Application.Features.VariablePay;
 using HrmApi.Application.Mappings;
 using HrmApi.Domain.Entities.Contract;
 using HrmApi.Domain.Entities.Employee;
@@ -34,6 +35,12 @@ namespace HrmApi.Application.Features.Salaries.Commands
 
         /// <summary>Phần trả thêm nữa khi giờ đêm là giờ tăng ca.</summary>
         public decimal NightOvertimeRate { get; set; } = 0.2m;
+
+        /// <summary>Công thức đang chạy thử, chưa lưu.</summary>
+        internal SalaryFormulaEntity? DraftFormula { get; set; }
+
+        /// <summary>Chạy thử thì tính cả khi kỳ đó đã có phiếu duyệt.</summary>
+        internal bool IgnoreExisting { get; set; }
     }
 
     public class PayrollPreviewItemDto
@@ -58,7 +65,9 @@ namespace HrmApi.Application.Features.Salaries.Commands
         public decimal TotalDeduction { get; set; }
         public decimal NetSalary { get; set; }
         public decimal PitAmount { get; set; }
+        public decimal InsuranceBase { get; set; }
         public List<string> Warnings { get; set; } = [];
+        internal Dictionary<string, decimal> Variables { get; set; } = [];
         public List<SalaryLineItemDto> LineItems { get; set; } = [];
     }
 
@@ -141,7 +150,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     if (existing == null || existing.Status is not (SalaryStatus.Draft or SalaryStatus.Processing or SalaryStatus.Cancelled))
                     {
                         result.Skipped++;
-                        result.Warnings.Add($"{item.EmployeeCode}: phiếu không phải DRAFT/PROCESSING.");
+                        result.Warnings.Add($"{item.EmployeeCode}: phiếu không còn là bản nháp.");
                         continue;
                     }
 
@@ -227,9 +236,9 @@ namespace HrmApi.Application.Features.Salaries.Commands
             entity.StandardWorkingDays = item.StandardWorkingDays;
             entity.ActualWorkingDays = item.ActualWorkingDays;
             entity.BasicSalary = item.BasicSalaryPaid;
-            entity.InsuranceSalary = item.BasicSalaryFull;
+            entity.InsuranceSalary = item.InsuranceBase;
             entity.Note = string.IsNullOrWhiteSpace(item.SkipReason)
-                ? $"Auto từ TimekeepingSummary {periodCode}"
+                ? $"Tính từ tổng hợp công {periodCode}"
                 : item.SkipReason;
             entity.SalaryConfigId = item.SalaryConfigId;
         }
@@ -243,6 +252,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 ItemName = l.ItemName,
                 Amount = l.Amount,
                 DisplayOrder = l.DisplayOrder > 0 ? l.DisplayOrder : i + 1,
+                IsTaxable = l.IsTaxable,
                 Note = l.Note,
                 IsDeleted = false,
                 CreatedAt = DateTime.UtcNow,
@@ -313,7 +323,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
             List<SalaryEntity> salaries = await query.ToListAsync(cancellationToken);
             if (salaries.Count == 0)
             {
-                throw new BusinessException("Không có phiếu DRAFT/PROCESSING để chốt.");
+                throw new BusinessException("Không có phiếu nháp để chốt.");
             }
 
             if (!request.IgnoreIssues)
@@ -414,7 +424,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
             List<TimekeepingSummaryEntity> summaries = await summariesQuery.ToListAsync(ct);
             if (summaries.Count == 0)
             {
-                throw new BusinessException("Chưa có TimekeepingSummary cho kỳ này. Hãy chạy Tổng hợp công trước.");
+                throw new BusinessException("Chưa có tổng hợp công của kỳ này. Hãy chạy Tổng hợp công trước.");
             }
 
             List<Guid> empIds = summaries.Select(x => x.EmployeeId).Distinct().ToList();
@@ -514,6 +524,8 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     .ToListAsync(ct);
             }
 
+            PayrollVariablePay variablePay = await PayrollVariablePay.LoadAsync(_context, empIds, request.Year, request.Month, request.DraftFormula, ct);
+
             PayrollPreviewResultDto result = new()
             {
                 Year = request.Year,
@@ -545,7 +557,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     item.ExistingSalaryId = existing.Id;
                     item.ExistingStatus = existing.Status;
                     // Phiếu đã hủy được tính lại trên chính phiếu đó, vì mỗi người mỗi kỳ chỉ có một phiếu
-                    if (existing.Status is not (SalaryStatus.Draft or SalaryStatus.Processing or SalaryStatus.Cancelled))
+                    if (!request.IgnoreExisting && existing.Status is not (SalaryStatus.Draft or SalaryStatus.Processing or SalaryStatus.Cancelled))
                     {
                         item.CanCreate = false;
                         item.SkipReason = $"Đã có phiếu {existing.Status}";
@@ -565,10 +577,10 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     basicFull = contract.BasicSalary ?? 0;
                 }
 
-                if (basicFull <= 0)
+                if (basicFull <= 0 && !variablePay.HasPay(emp.Id))
                 {
                     item.CanCreate = false;
-                    item.SkipReason = "Chưa có lương cơ bản (SalaryHistory/Contract)";
+                    item.SkipReason = "Chưa có lương cơ bản trong lịch sử lương hoặc hợp đồng";
                     result.Items.Add(item);
                     result.SkippedCount++;
                     continue;
@@ -588,7 +600,11 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     ?? configs.FirstOrDefault(c => c.CompanyId == null);
 
                 decimal minimumWage = VietnamMinimumWage.Monthly(request.Year, request.Month, wageRegion);
-                if (basicFull < minimumWage)
+                if (basicFull <= 0)
+                {
+                    item.Warnings.Add("Chưa có lương cơ bản, chỉ tính lương sản phẩm và hoa hồng");
+                }
+                else if (basicFull < minimumWage)
                 {
                     item.Warnings.Add(wageRegion.HasValue
                         ? $"Lương cơ bản thấp hơn lương tối thiểu vùng {wageRegion} ({FormatVnd(minimumWage)})"
@@ -616,14 +632,18 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 ];
 
                 int order = 10;
+                decimal insurable = basicFull;
                 foreach (AllowanceEntity? alw in allowances.Where(a => a.CompanyId == null || a.CompanyId == emp.CompanyId))
                 {
-                    lines.Add(PayrollLineFactory.Income(
+                    SalaryLineItemEntity line = PayrollLineFactory.Income(
                         alw.Code.ToUpperInvariant(),
                         alw.Name,
                         alw.DefaultAmount ?? 0,
                         order++,
-                        "Phụ cấp mặc định"));
+                        "Phụ cấp mặc định");
+                    line.IsTaxable = alw.IsTaxable;
+                    lines.Add(line);
+                    insurable += alw.IsInsurable ? line.Amount : 0;
                 }
 
                 if (historyMap.TryGetValue(emp.Id, out EmployeeSalaryHistoryEntity? h2) && h2.Allowance is > 0)
@@ -643,8 +663,19 @@ namespace HrmApi.Application.Features.Salaries.Commands
 
                 AddOvertimeLines(lines, summary, basicFull / (standardDays * 8m), request);
 
-                decimal insuranceBase = Math.Min(basicFull, VietnamInsuranceCap.SocialAndHealth(request.Year, request.Month));
-                decimal unemploymentBase = Math.Min(basicFull, VietnamInsuranceCap.Unemployment(request.Year, request.Month, wageRegion));
+                if (VietnamPitCalculator.IsOvertimeExempt(request.Year))
+                {
+                    lines.Where(x => x.ItemCode is SalaryItemCode.Overtime or SalaryItemCode.Night).ToList().ForEach(x => x.IsTaxable = false);
+                }
+
+                int deps = dependentCounts.GetValueOrDefault(emp.Id);
+                variablePay.AddPieceWorkAndCommission(emp.Id, lines);
+                item.Variables = variablePay.Variables(emp.Id, summary, basicFull, basicPaid, standardDays, actualDays, emp.JoinDate, deps);
+                variablePay.ApplyFormulas(emp.CompanyId, config?.Id, lines, item.Variables, item.Warnings);
+
+                item.InsuranceBase = insurable;
+                decimal insuranceBase = Math.Min(insurable, VietnamInsuranceCap.SocialAndHealth(request.Year, request.Month));
+                decimal unemploymentBase = Math.Min(insurable, VietnamInsuranceCap.Unemployment(request.Year, request.Month, wageRegion));
                 decimal bhTotal = 0;
                 if (config != null && insuranceBase > 0)
                 {
@@ -683,10 +714,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 decimal pit = 0;
                 if (request.ComputePit)
                 {
-                    _ = dependentCounts.TryGetValue(emp.Id, out int deps);
-                    decimal exempt = VietnamPitCalculator.IsOvertimeExempt(request.Year)
-                        ? lines.Where(x => x.ItemCode is SalaryItemCode.Overtime or SalaryItemCode.Night).Sum(x => x.Amount)
-                        : 0;
+                    decimal exempt = lines.Where(x => x.ItemType == SalaryItemType.Income && !x.IsTaxable).Sum(x => x.Amount);
                     decimal taxable = VietnamPitCalculator.ComputeTaxableIncome(
                         gross - exempt, bhTotal, deps, personalDeduction, dependentDeduction);
                     pit = VietnamPitCalculator.ComputeMonthlyTax(taxable, request.Year);
@@ -702,7 +730,7 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 item.TotalDeduction = deduction;
                 item.NetSalary = gross - deduction;
                 item.PitAmount = pit;
-                item.LineItems = lines.Select(SalaryMapper.ToLineDto).ToList();
+                item.LineItems = lines.OrderBy(x => x.DisplayOrder).Select(SalaryMapper.ToLineDto).ToList();
                 item.CanCreate = true;
                 result.Items.Add(item);
                 result.ReadyCount++;

@@ -10,6 +10,7 @@ namespace HrmApi.Application.DTOs.Salary
         public string ItemName { get; set; } = string.Empty;
         public decimal Amount { get; set; }
         public int DisplayOrder { get; set; }
+        public bool IsTaxable { get; set; } = true;
         public string? Note { get; set; }
     }
 

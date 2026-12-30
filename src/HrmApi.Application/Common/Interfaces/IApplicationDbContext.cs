@@ -72,6 +72,10 @@ namespace HrmApi.Application.Common.Interfaces
         DbSet<ProcessTemplateItemEntity> ProcessTemplateItemEntities { get; }
         DbSet<EmployeeProcessEntity> EmployeeProcessEntities { get; }
         DbSet<EmployeeProcessTaskEntity> EmployeeProcessTaskEntities { get; }
+        DbSet<SalaryFormulaEntity> SalaryFormulaEntities { get; }
+        DbSet<PieceRateEntity> PieceRateEntities { get; }
+        DbSet<PieceWorkEntity> PieceWorkEntities { get; }
+        DbSet<CommissionEntity> CommissionEntities { get; }
         DbSet<SalaryInquiryEntity> SalaryInquiryEntities { get; }
         DbSet<SalaryInquiryMessageEntity> SalaryInquiryMessageEntities { get; }
         DbSet<SalaryEntity> SalaryEntities { get; }
