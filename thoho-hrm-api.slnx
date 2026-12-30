@@ -1,6 +1,18 @@
 <Solution>
-  <Project Path="HrmApi.Application/HrmApi.Application.csproj" />
-  <Project Path="HrmApi.Domain/HrmApi.Domain.csproj" />
-  <Project Path="HrmApi.Infrastructure/HrmApi.Infrastructure.csproj" />
-  <Project Path="HrmApi.WebApi/HrmApi.WebApi.csproj" />
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/HrmApi.Domain/HrmApi.Domain.csproj" />
+    <Project Path="src/HrmApi.Application/HrmApi.Application.csproj" />
+    <Project Path="src/HrmApi.Infrastructure/HrmApi.Infrastructure.csproj" />
+    <Project Path="src/HrmApi.WebApi/HrmApi.WebApi.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HrmApi.Tests/HrmApi.Tests.csproj" />
+  </Folder>
 </Solution>

@@ -28,30 +28,25 @@ Viết bằng .NET 10 theo Clean Architecture, MediatR, EF Core và PostgreSQL.
 | Kỷ luật, tài sản   | Loại vi phạm và vi phạm; loại tài sản, tài sản, phiếu cấp phát và thu hồi                                                                    |
 | Quy trình duyệt    | Định nghĩa bước duyệt, mẫu biểu, hộp thư duyệt; áp dụng cho nghỉ phép, tăng ca, khiếu nại công, điều chuyển, vi phạm, yêu cầu tuyển dụng     |
 | Hệ thống           | Vai trò, quyền, phạm vi dữ liệu, nhật ký, giới hạn IP, lưu trữ dữ liệu, lịch báo cáo, thông báo thời gian thực qua SignalR                   |
+| Tích hợp           | Đăng nhập Google, Microsoft; SMS (eSMS hoặc cổng HTTP), Zalo ZNS, email theo mẫu, thông báo đẩy; webhook có chữ ký; khóa API cho hệ thống ngoài |
 
-API nằm dưới `/api/v1`, phần cho ứng dụng di động ở `/api/v1/mobile`, kênh thông báo ở `/hubs/notifications`.
-
-### Chưa hoàn thiện
-
-- Đăng nhập Google, Microsoft: có mục cấu hình nhưng chưa có API.
-- SMS, Zalo OA, khóa API cho bên thứ ba, quản lý webhook: mới có bảng dữ liệu, chưa có API.
-- Mức giảm trừ gia cảnh và biểu thuế TNCN đang **viết cứng** trong `VietnamPitCalculator` (11 triệu cho bản thân, 4,4 triệu mỗi người phụ thuộc, 7 bậc). Màn hình cấu hình tỷ lệ theo năm chưa ảnh hưởng tới phần tính lương. Phải đối chiếu quy định thuế đang áp dụng trước khi trả lương thật.
+API nằm dưới `/api/v1`, phần cho ứng dụng di động ở `/api/v1/mobile`, kênh thông báo ở `/hubs/notifications`, phần cho hệ thống ngoài ở `/api/v1/external`.
 
 ## Chạy trên máy
 
 Cần .NET SDK 10 và PostgreSQL 14 trở lên. Lưu bí mật bằng User Secrets của .NET (nằm ngoài thư mục mã nguồn), chạy từ thư mục gốc của repo:
 
 ```bash
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=HrmApiDb;Username=postgres;Password=<mật khẩu>;Encoding=UTF8" --project HrmApi.WebApi
-dotnet user-secrets set "JwtSettings:Secret" "<chuỗi ngẫu nhiên từ 32 byte>" --project HrmApi.WebApi
-dotnet user-secrets set "AuthSettings:DefaultEmployeePassword" "<mật khẩu ban đầu của nhân viên>" --project HrmApi.WebApi
-dotnet user-secrets set "Seed:Admin:Password" "<mật khẩu lần đầu của admin>" --project HrmApi.WebApi
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=HrmApiDb;Username=postgres;Password=<mật khẩu>;Encoding=UTF8" --project src/HrmApi.WebApi
+dotnet user-secrets set "JwtSettings:Secret" "<chuỗi ngẫu nhiên từ 32 byte>" --project src/HrmApi.WebApi
+dotnet user-secrets set "AuthSettings:DefaultEmployeePassword" "<mật khẩu ban đầu của nhân viên>" --project src/HrmApi.WebApi
+dotnet user-secrets set "Seed:Admin:Password" "<mật khẩu lần đầu của admin>" --project src/HrmApi.WebApi
 ```
 
 Rồi khởi động:
 
 ```bash
-dotnet run --project HrmApi.WebApi --launch-profile http
+dotnet run --project src/HrmApi.WebApi --launch-profile http
 ```
 
 Swagger ở <http://localhost:5036/swagger>. Khi khởi động, API chờ PostgreSQL sẵn sàng (tối đa 30 lần thử), tạo cơ sở dữ liệu `HrmApiDb` nếu chưa có và chạy các migration còn thiếu.
@@ -72,36 +67,74 @@ Giá trị không bí mật đặt trong `appsettings.json`. Bí mật đặt b�
 | `AuthSettings__DefaultEmployeePassword`                                               | Mật khẩu ban đầu của nhân viên                               |
 | `SmtpSettings__Host`, `__Port`, `__Username`, `__Password`                            | Gửi email. Để trống `Host` thì chỉ ghi nội dung email ra log |
 | `UploadSettings__Cloudinary__*`, `UploadSettings__S3__*`, `UploadSettings__Catbox__*` | Nơi lưu tệp tải lên                                          |
+| `CorsSettings__AllowedOrigins__0`, `__1`…                                             | Địa chỉ web được gọi API; mặc định chỉ có `localhost`        |
+| `Swagger__Enabled`                                                                    | Bật tắt Swagger; mặc định chỉ bật ở Development              |
+| `Encryption__Key`                                                                     | Khóa mã hóa mật khẩu dịch vụ ngoài; trống thì dùng khóa JWT  |
+| `Authentication__Google__*`, `Authentication__Microsoft__*`                           | Đăng nhập Google, Microsoft (xem mục Tích hợp)               |
+| `Outbox__IntervalSeconds`                                                             | Chu kỳ gửi tin chờ, mặc định 5 giây                          |
 | `PeriodicJobs__IntervalHours`                                                         | Chu kỳ tác vụ nền, mặc định 1 giờ                            |
 | `PeriodicJobs__ContractExpiryWithinDays`                                              | Báo trước hợp đồng sắp hết hạn, mặc định 30 ngày             |
 
 Các biến `SMTP_*`, `CLOUDINARY_*`, `AWS_S3_*` chỉ có tác dụng khi khóa tương ứng không có trong `appsettings.json`, nên hãy dùng tên ở bảng trên.
 
-Không ghi mật khẩu hay khóa vào `appsettings.json`. Trước khi chạy thật: dùng khóa JWT và mật khẩu riêng cho máy chủ, sửa danh sách CORS trong `Program.cs` (đang chỉ cho phép `localhost`), tắt Swagger (đang luôn bật). Hướng dẫn đầy đủ: [production.md](https://github.com/HoangHoan04/hrm-admin/blob/main/docs/production.md).
+Không ghi mật khẩu hay khóa vào `appsettings.json`. Trước khi chạy thật: dùng khóa JWT và mật khẩu riêng cho máy chủ, khai tên miền thật ở `CorsSettings`. Hướng dẫn đầy đủ: [production.md](https://github.com/HoangHoan04/hrm-admin/blob/main/docs/production.md).
 
 ## Cách hoạt động cần biết
 
 - **Giờ làm của một ngày** lấy theo thứ tự: lịch làm việc của ngày đó, lịch cố định theo tuần, rồi giờ của chức vụ.
 - **Tính lương** dùng bảng tổng hợp công của tháng. Lương cơ bản lấy từ lịch sử lương, không có thì lấy từ hợp đồng. Nhân viên chưa có lương cơ bản hoặc đã có phiếu lương chốt sẽ bị bỏ qua kèm lý do.
+- **Thuế TNCN và bảo hiểm** tính theo kỳ lương: từ 2026 dùng biểu 5 bậc, giảm trừ 15,5 triệu và 6,2 triệu mỗi người phụ thuộc, miễn thuế tiền tăng ca; trước đó dùng biểu 7 bậc. Nếu màn hình cấu hình tỷ lệ theo năm có dòng của năm đó thì mức giảm trừ lấy từ đó. Lương đóng BHXH, BHYT chặn ở 20 lần lương cơ sở. Mức chặn BHTN dùng vùng I vì hồ sơ chưa lưu vùng lương. Hãy để kế toán đối chiếu trước kỳ trả lương đầu tiên.
+- **Quyền mặc định**: trên cơ sở dữ liệu mới, vai trò HR, MANAGER, EMPLOYEE được gán sẵn quyền khi khởi động. Vai trò đã có quyền thì không bị đụng tới.
+- **Giờ trong file chấm công** không kèm múi giờ được hiểu là giờ Việt Nam.
+- **Chấm công khi mất mạng**: ứng dụng gửi bù kèm giờ bấm, API chỉ nhận trong 24 giờ và ghi chú vào bảng công để nhân sự đối chiếu.
 - **Tác vụ nền** đánh dấu hợp đồng sắp hết hạn, áp dụng điều chuyển đến ngày, dọn dữ liệu theo chính sách lưu trữ và chạy báo cáo theo lịch.
 - **Đăng nhập** sai 5 lần khóa 15 phút; có xác thực hai bước (TOTP), quên mật khẩu qua OTP email, xem và thu hồi phiên; token làm mới sống 7 ngày.
+
+## Tích hợp
+
+### Đăng nhập Google, Microsoft
+
+Đặt `Enabled=true`, `ClientId`, `ClientSecret`, `RedirectUri` dưới `Authentication__Google` hoặc `Authentication__Microsoft`. `RedirectUri` là `https://<trang quản trị>/auth/sso/google/callback` (hoặc `microsoft`) và phải khai giống hệt ở Google Cloud Console hoặc Microsoft Entra. Microsoft cần thêm `TenantId` là mã tenant của công ty; để `common` thì coi như chưa bật.
+
+API không tự tạo tài khoản. Lần đầu tài khoản được khớp theo email đã xác minh, các lần sau theo mã định danh đã liên kết. Tài khoản bật xác thực hai bước vẫn phải nhập mã.
+
+### Tin gửi ra ngoài
+
+Email, SMS, Zalo, thông báo đẩy và webhook đi qua hàng đợi trong CSDL. Lỗi tạm thời được thử lại sau 1 phút, 5 phút, 30 phút, 2 giờ, 6 giờ. Nhật ký gửi và nút gửi lại nằm ở trang quản trị. Tin đã xong được xóa sau 30 ngày.
+
+- **Mẫu thông báo**: mỗi loại thông báo (`LEAVE`, `OVERTIME`, `PAYSLIP`…) có một mẫu cho mỗi kênh `EMAIL`, `SMS`, `ZALO`. Biến dùng được: `{{title}}`, `{{content}}`, `{{employeeName}}`, `{{employeeCode}}`, `{{date}}`. Không có mẫu thì kênh đó không gửi.
+- **SMS**: nhà cung cấp `ESMS`, hoặc `HTTP` cho cổng nhận JSON `{ to, from, message }` với `Authorization: Bearer`.
+- **Zalo**: gửi bằng mẫu ZNS đã duyệt; access token được tự làm mới.
+- **Webhook**: `X-Webhook-Signature: t=<giây>,v1=<hex>`, trong đó `v1` là HMAC-SHA256 của `<t>.<nội dung>`. `X-Webhook-Id` giữ nguyên khi gửi lại, dùng để loại trùng.
+
+### Khóa API
+
+Tạo ở trang quản trị, khóa chỉ hiện một lần. Gọi bằng header `X-Api-Key`; khóa gắn công ty chỉ thấy dữ liệu công ty đó.
+
+| Đường dẫn                                                    | Nội dung                                                                    |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `GET /api/v1/external/employees?updatedSince=&page=&pageSize=` | Hồ sơ công việc, không có CCCD, lương, số điện thoại                        |
+| `GET /api/v1/external/branches`, `/departments`              | Cơ cấu tổ chức                                                              |
+| `GET /api/v1/external/timekeeping-summaries?year=&month=`    | Bảng công tháng                                                             |
+| `POST /api/v1/external/punches`                              | Lượt chấm từ máy: `[{ employeeCode, punchTime, type }]`, tối đa 5.000 lượt |
 
 ## Cấu trúc
 
 ```
-HrmApi.Domain/          # Entity và enum theo nghiệp vụ
-HrmApi.Application/     # Features (lệnh và truy vấn MediatR), DTO, phân quyền, tính công và lương
-HrmApi.Infrastructure/  # EF Core, migration, email, tải tệp, thông báo
-HrmApi.WebApi/          # Controller, SignalR hub, tác vụ nền, giới hạn IP
+src/HrmApi.Domain/          # Entity và enum theo nghiệp vụ
+src/HrmApi.Application/     # Features (lệnh và truy vấn MediatR), DTO, phân quyền, tính công và lương
+src/HrmApi.Infrastructure/  # EF Core, migration, email, SMS, Zalo, tải tệp, đăng nhập Google và Microsoft
+src/HrmApi.WebApi/          # Controller, SignalR hub, tác vụ nền, xử lý lỗi, giới hạn IP
+tests/HrmApi.Tests/         # Kiểm thử chạy API thật trên PostgreSQL tạm
 ```
 
 ## Migration
 
-Cài công cụ một lần bằng `dotnet tool install --global dotnet-ef`, rồi chạy từ thư mục gốc:
+Cài công cụ một lần bằng `dotnet tool restore`, rồi chạy từ thư mục gốc:
 
 ```bash
-dotnet ef migrations add <TenMigration> --project HrmApi.Infrastructure --startup-project HrmApi.WebApi --output-dir Persistence/Migrations
-dotnet ef database update --project HrmApi.Infrastructure --startup-project HrmApi.WebApi
+dotnet ef migrations add <TenMigration> --project src/HrmApi.Infrastructure --startup-project src/HrmApi.WebApi --output-dir Persistence/Migrations
+dotnet ef database update --project src/HrmApi.Infrastructure --startup-project src/HrmApi.WebApi
 ```
 
 Lệnh `database update` cũng tự tạo cơ sở dữ liệu nếu chưa có.
@@ -118,7 +151,15 @@ npm run format        # sửa
 npm run format:check  # chỉ kiểm tra
 ```
 
-Repo chưa có bộ kiểm thử tự động.
+## Kiểm thử
+
+Cần PostgreSQL đang chạy. Mỗi lần chạy tạo một cơ sở dữ liệu tạm rồi xóa. Máy chủ mặc định là `localhost` với `postgres/postgres`, đổi bằng biến `TEST_DB_SERVER`.
+
+```bash
+dotnet test
+```
+
+GitHub Actions chạy định dạng, build Release và kiểm thử cho mỗi pull request.
 
 ## Các phân hệ khác trong bộ THOHO ERP
 
