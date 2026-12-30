@@ -41,7 +41,7 @@ public sealed class CoreApprovalService(
         [WorkflowEntityType.Leave] = ("Đơn nghỉ phép", PermissionCodes.OperateLeaveApprove, "/operate-manager/time-attendance/leave/detail/"),
         [WorkflowEntityType.Ot] = ("Đơn tăng ca", PermissionCodes.OperateOvertimeApprove, "/operate-manager/time-attendance/overtime-request"),
         [WorkflowEntityType.Complaint] = ("Khiếu nại chấm công", PermissionCodes.OperateAttendanceComplaintReview, "/operate-manager/time-attendance/attendance-complaint"),
-        [WorkflowEntityType.ShiftSwap] = ("Đơn đổi ca", PermissionCodes.OperateShiftSwapApprove, "/operate-manager/shift/shift-swap"),
+        [WorkflowEntityType.ShiftSwap] = ("Đơn đổi ca", PermissionCodes.OperateShiftSwapApprove, "/operate-manager/shift-swap"),
         [WorkflowEntityType.Expense] = ("Đề nghị thanh toán", PermissionCodes.PayrollExpenseApprove, "/payroll/expense"),
         [WorkflowEntityType.Transfer] = ("Đơn điều chuyển", PermissionCodes.HrTransferApprove, "/human-resource/transfer/detail/"),
         [WorkflowEntityType.Discipline] = ("Biên bản vi phạm", PermissionCodes.DisciplineViolationApprove, "/discipline/violation/detail/"),

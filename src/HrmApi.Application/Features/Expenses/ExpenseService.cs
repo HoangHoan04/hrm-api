@@ -215,8 +215,8 @@ public sealed class ExpenseService(IApplicationDbContext db, ICurrentUserService
         }
 
         (entity.Status, entity.UpdatedAt) = (ExpenseClaimStatus.Cancelled, DateTime.UtcNow);
-        await db.SaveChangesAsync(ct);
         await workflow.CancelAsync(WorkflowEntityType.Expense, id, ct);
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<bool> ReviewAsync(ReviewExpenseCommand request, CancellationToken ct)

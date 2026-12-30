@@ -149,7 +149,7 @@ public sealed class PunchGuard(IApplicationDbContext db, ICurrentUserService cur
         PunchAlertEntity alert = new() { EmployeeId = employee.Id, WorkDate = workDate, Kind = kind, Detail = detail, CreatedBy = currentUser.UserId ?? Guid.Empty };
         db.PunchAlertEntities.Add(alert);
         await notifications.NotifyAdminsAsync("Chấm công có dấu hiệu bất thường", $"{employee.FullName ?? employee.Code}, ngày {workDate:dd/MM/yyyy}. {detail}", NotificationType.Attendance, NotificationSeverity.Warning,
-            "/operate-manager/time-attendance/punch-alert", "PUNCH_ALERT", alert.Id, employee.CompanyId, null, ct);
+            "/operate-manager/punch-alert", "PUNCH_ALERT", alert.Id, employee.CompanyId, null, ct);
     }
 
     private static string Local(DateTime at) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(at, DateTimeKind.Utc), BusinessDateHelper.TimeZone).ToString("HH:mm dd/MM");

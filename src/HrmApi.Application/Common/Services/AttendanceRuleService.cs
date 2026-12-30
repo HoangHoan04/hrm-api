@@ -75,7 +75,7 @@ namespace HrmApi.Application.Common.Services
                 ShiftMasterEntity master = await _context.ShiftMasterEntities.AsNoTracking()
                     .FirstOrDefaultAsync(x => x.Id == pattern.ShiftMasterId && !x.IsDeleted, cancellationToken)
                     ?? throw new BusinessException(
-                        "Ca mặc định đang trỏ tới ShiftMaster không tồn tại. Kiểm tra Admin → Ca mặc định.");
+                        "Ca cố định của nhân viên đã bị xóa. Vui lòng báo nhân sự chọn lại ca.");
 
                 WorkWindowResult patternWindow = WithBreak(new WorkWindowResult
                 {
@@ -120,7 +120,7 @@ namespace HrmApi.Application.Common.Services
             }
 
             throw new BusinessException(
-                "Chưa gán ca mặc định (Work Pattern) hoặc lịch ngày cho nhân viên. Admin → Ca/lịch → Ca mặc định.");
+                "Chưa có ca làm việc cho ngày này. Vui lòng báo nhân sự xếp ca.");
         }
 
         private async Task<WorkWindowResult> ResolveFromDayScheduleAsync(
@@ -167,7 +167,7 @@ namespace HrmApi.Application.Common.Services
             }
 
             throw new BusinessException(
-                "Lịch ngày chưa gắn ca (ShiftMaster). Vào Admin → Ca/lịch → Lịch theo ngày.");
+                "Lịch ngày này chưa chọn ca. Vui lòng báo nhân sự chọn ca.");
         }
 
         private static WorkWindowResult WithBreak(WorkWindowResult window, ShiftMasterEntity? master)

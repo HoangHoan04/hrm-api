@@ -60,7 +60,7 @@ public class ReviewShiftSwapCommandHandler(ShiftSwapService service) : IRequestH
 /// <summary>Đổi ca: đồng nghiệp đồng ý, rồi quản lý duyệt. Duyệt xong lịch của hai người tự đổi.</summary>
 public sealed class ShiftSwapService(IApplicationDbContext db, ICurrentUserService currentUser, IDataScopeService dataScope, IWorkflowEngine workflow, IAttendanceRuleService rules, INotificationService notifications)
 {
-    private const string Url = "/operate-manager/shift/shift-swap", Target = "SHIFT_SWAP";
+    private const string Url = "/operate-manager/shift-swap", Target = "SHIFT_SWAP";
     private static readonly string[] Open = [ShiftSwapStatus.WaitingPeer, ShiftSwapStatus.Submitted];
 
     /// <summary>Đồng nghiệp cùng phòng ban, hoặc cùng chi nhánh khi chưa có phòng ban, kèm ca của họ trong ngày.</summary>
@@ -150,8 +150,8 @@ public sealed class ShiftSwapService(IApplicationDbContext db, ICurrentUserServi
         }
 
         (entity.Status, entity.UpdatedAt) = (ShiftSwapStatus.Cancelled, DateTime.UtcNow);
-        await db.SaveChangesAsync(ct);
         await workflow.CancelAsync(WorkflowEntityType.ShiftSwap, id, ct);
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<bool> ReviewAsync(ReviewShiftSwapCommand request, CancellationToken ct)

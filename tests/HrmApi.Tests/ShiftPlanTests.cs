@@ -100,7 +100,11 @@ public sealed class ShiftPlanTests(ApiFactory api)
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/v1/shift-swap/review", new { id, approve = true })).StatusCode);
         }
 
-        await asManager.PostJsonAsync("/api/v1/shift-swap/review", new { id, approve = true });
+        // Hộp duyệt trên ứng dụng có cả đơn không đi theo quy trình
+        JsonElement waiting = (await asManager.PostJsonAsync("/api/v1/mobile/workflow/approvals", new { pageIndex = 1, pageSize = 50 })).GetProperty("items").EnumerateArray().Single();
+        string approvalId = waiting.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.Forbidden, (await asStranger.PostAsJsonAsync("/api/v1/mobile/workflow/decide", new { id = approvalId, approve = true })).StatusCode);
+        await asManager.PostJsonAsync("/api/v1/mobile/workflow/decide", new { id = approvalId, approve = true });
         Assert.Equal(place.Night, await ShiftOfAsync(a.Id, day));
         Assert.Equal(place.Morning, await ShiftOfAsync(b.Id, day));
     }

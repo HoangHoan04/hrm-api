@@ -235,7 +235,7 @@ namespace HrmApi.Application.Features.EmployeeWorkPatterns
 
             if (request.ShiftMasterId == Guid.Empty)
             {
-                throw new BusinessException("Chọn ca làm việc (ShiftMaster).");
+                throw new BusinessException("Chọn ca làm việc.");
             }
 
             if (request.EffectiveTo.HasValue && request.EffectiveTo.Value < request.EffectiveFrom)

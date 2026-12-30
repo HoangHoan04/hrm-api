@@ -61,7 +61,7 @@ namespace HrmApi.Application.Features.WorkSchedules.Commands
 
             if (!request.ShiftMasterId.HasValue && !request.ShiftId.HasValue)
             {
-                throw new BusinessException("Cần chọn ca làm việc (ShiftMaster hoặc Shift).");
+                throw new BusinessException("Cần chọn ca làm việc.");
             }
 
             bool employeeExists = await _context.EmployeeEntities
