@@ -42,6 +42,11 @@ namespace HrmApi.Application
             _ = services.AddScoped<HrmApi.Application.Features.VariablePay.SalaryFormulaService>();
             _ = services.AddScoped<HrmApi.Application.Features.VariablePay.PieceWorkService>();
 
+            _ = services.AddScoped<HrmApi.Application.Features.ShiftPlans.ShiftPlanService>();
+            _ = services.AddScoped<HrmApi.Application.Features.ShiftPlans.ShiftSwapService>();
+            _ = services.AddScoped<HrmApi.Application.Features.MobileTimekeeping.PunchGuard>();
+            _ = services.AddScoped<HrmApi.Application.Features.Expenses.ExpenseService>();
+
             _ = services.AddSingleton<CustomFieldCache>();
             _ = services.AddScoped<CustomFieldService>();
             _ = services.AddScoped<CoreLoginService>();

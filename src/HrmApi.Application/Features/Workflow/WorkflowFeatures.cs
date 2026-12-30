@@ -140,6 +140,8 @@ namespace HrmApi.Application.Features.Workflow
                 WorkflowEntityType.Leave => new RejectRegisterDayOffCommand { Id = id, ApproverNote = note },
                 WorkflowEntityType.Ot => new ReviewOvertimeRequestCommand { Id = id, Approve = approve, ApproverNote = note },
                 WorkflowEntityType.Complaint => new ReviewAttendanceComplaintCommand { Id = id, Approve = approve, ApproverNote = note },
+                WorkflowEntityType.ShiftSwap => new ShiftPlans.ReviewShiftSwapCommand { Id = id, Approve = approve, Note = note },
+                WorkflowEntityType.Expense => new Expenses.ReviewExpenseCommand { Id = id, Approve = approve, Note = note },
                 WorkflowEntityType.Transfer when approve => new ApproveTransferEmployeeCommand { Id = id, Note = note },
                 WorkflowEntityType.Transfer => new RejectTransferEmployeeCommand { Id = id, Note = note },
                 WorkflowEntityType.Discipline => new ReviewViolationCommand { Id = id, Approve = approve, Note = note },

@@ -76,6 +76,14 @@ namespace HrmApi.Application.Common.Interfaces
         DbSet<PieceRateEntity> PieceRateEntities { get; }
         DbSet<PieceWorkEntity> PieceWorkEntities { get; }
         DbSet<CommissionEntity> CommissionEntities { get; }
+        DbSet<ShiftDemandEntity> ShiftDemandEntities { get; }
+        DbSet<ShiftRegistrationEntity> ShiftRegistrationEntities { get; }
+        DbSet<ShiftSwapEntity> ShiftSwapEntities { get; }
+        DbSet<PunchLogEntity> PunchLogEntities { get; }
+        DbSet<PunchAlertEntity> PunchAlertEntities { get; }
+        DbSet<ExpenseClaimEntity> ExpenseClaimEntities { get; }
+        DbSet<ExpenseItemEntity> ExpenseItemEntities { get; }
+        DbSet<ExpenseLimitEntity> ExpenseLimitEntities { get; }
         DbSet<SalaryInquiryEntity> SalaryInquiryEntities { get; }
         DbSet<SalaryInquiryMessageEntity> SalaryInquiryMessageEntities { get; }
         DbSet<SalaryEntity> SalaryEntities { get; }

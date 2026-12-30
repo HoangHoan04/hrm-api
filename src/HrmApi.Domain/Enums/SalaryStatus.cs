@@ -49,6 +49,7 @@ namespace HrmApi.Domain.Enums
         public const string Bonus = "BONUS";
         public const string PieceWork = "PIECE_WORK";
         public const string Commission = "COMMISSION";
+        public const string Expense = "EXPENSE";
         public const string OtherIncome = "OTHER_INCOME";
         public const string Bhxh = "BHXH";
         public const string Bhyt = "BHYT";

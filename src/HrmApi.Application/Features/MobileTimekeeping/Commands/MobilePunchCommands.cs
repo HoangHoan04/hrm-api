@@ -19,17 +19,20 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
         private readonly ICurrentUserService _currentUser;
         private readonly IAttendanceRuleService _rules;
         private readonly IActionLogService _actionLog;
+        private readonly PunchGuard _guard;
 
         public MobileCheckInCommandHandler(
             IApplicationDbContext context,
             ICurrentUserService currentUser,
             IAttendanceRuleService rules,
-            IActionLogService actionLog)
+            IActionLogService actionLog,
+            PunchGuard guard)
         {
             _context = context;
             _currentUser = currentUser;
             _rules = rules;
             _actionLog = actionLog;
+            _guard = guard;
         }
 
         public async Task<MobileTodayDto> Handle(MobileCheckInCommand request, CancellationToken cancellationToken)
@@ -71,6 +74,11 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
 
             double distance = _rules.ValidateGeofence(
                 Latitude, Longitude, request.Latitude, request.Longitude, standard.AllowedRadiusMeters);
+
+            if (!replayed)
+            {
+                await _guard.CheckAsync(employee, today, punchedAt, true, request, standard.BlockMockedLocation, cancellationToken);
+            }
 
             record.CheckInAt = punchedAt;
             OfflinePunch.AppendNote(record, request.PunchedAt, "vào", replayed);
@@ -142,17 +150,20 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
         private readonly ICurrentUserService _currentUser;
         private readonly IAttendanceRuleService _rules;
         private readonly IActionLogService _actionLog;
+        private readonly PunchGuard _guard;
 
         public MobileCheckOutCommandHandler(
             IApplicationDbContext context,
             ICurrentUserService currentUser,
             IAttendanceRuleService rules,
-            IActionLogService actionLog)
+            IActionLogService actionLog,
+            PunchGuard guard)
         {
             _context = context;
             _currentUser = currentUser;
             _rules = rules;
             _actionLog = actionLog;
+            _guard = guard;
         }
 
         public async Task<MobileTodayDto> Handle(MobileCheckOutCommand request, CancellationToken cancellationToken)
@@ -196,6 +207,11 @@ namespace HrmApi.Application.Features.MobileTimekeeping.Commands
 
             double distance = _rules.ValidateGeofence(
                 Latitude, Longitude, request.Latitude, request.Longitude, standard.AllowedRadiusMeters);
+
+            if (!replayed)
+            {
+                await _guard.CheckAsync(employee, today, punchedAt, false, request, standard.BlockMockedLocation, cancellationToken);
+            }
 
             record.CheckOutAt = punchedAt;
             OfflinePunch.AppendNote(record, request.PunchedAt, "ra", replayed);

@@ -14,17 +14,20 @@ namespace HrmApi.Application.Common.Services
         private readonly IApplicationDbContext _context;
         private readonly ICurrentUserService _currentUser;
         private readonly INotificationService _notifications;
+        private readonly IDataScopeService _dataScope;
         private readonly ILogger<WorkflowEngine> _logger;
 
         public WorkflowEngine(
             IApplicationDbContext context,
             ICurrentUserService currentUser,
             INotificationService notifications,
+            IDataScopeService dataScope,
             ILogger<WorkflowEngine> logger)
         {
             _context = context;
             _currentUser = currentUser;
             _notifications = notifications;
+            _dataScope = dataScope;
             _logger = logger;
         }
 
@@ -115,6 +118,7 @@ namespace HrmApi.Application.Common.Services
                 .FirstOrDefaultAsync(cancellationToken);
             if (instance == null)
             {
+                await EnsureCanDecideDirectlyAsync(type, entityId, approve, cancellationToken);
                 return true;
             }
 
@@ -345,6 +349,47 @@ namespace HrmApi.Application.Common.Services
                 : null;
         }
 
+        /// <summary>
+        /// Đơn không có quy trình thì người duyệt phải có quyền duyệt loại đơn đó và thấy được nhân viên đứng tên đơn.
+        /// Không tự duyệt đơn của mình, trừ khi quyền là toàn công ty; đề nghị thanh toán thì chỉ quản trị viên được tự duyệt.
+        /// </summary>
+        private async Task EnsureCanDecideDirectlyAsync(string type, Guid entityId, bool approve, CancellationToken cancellationToken)
+        {
+            if (_currentUser.UserId is null || _currentUser.IsAdmin)
+            {
+                return;
+            }
+
+            string permission = type switch
+            {
+                WorkflowEntityType.Leave => approve ? PermissionCodes.OperateLeaveApprove : PermissionCodes.OperateLeaveReject,
+                WorkflowEntityType.Ot => PermissionCodes.OperateOvertimeApprove,
+                WorkflowEntityType.Complaint => PermissionCodes.OperateAttendanceComplaintReview,
+                WorkflowEntityType.Transfer => PermissionCodes.HrTransferApprove,
+                WorkflowEntityType.Discipline => PermissionCodes.DisciplineViolationApprove,
+                WorkflowEntityType.RecruitmentRequest => PermissionCodes.RecruitmentRequestApprove,
+                WorkflowEntityType.ShiftSwap => PermissionCodes.OperateShiftSwapApprove,
+                WorkflowEntityType.Expense => PermissionCodes.PayrollExpenseApprove,
+                _ => string.Empty,
+            };
+            if (!_currentUser.HasPermission(permission))
+            {
+                throw AppException.Forbidden("Bạn không có quyền duyệt đơn này.");
+            }
+
+            if (await _dataScope.GetEffectiveScopeAsync(permission, cancellationToken) == DataScopes.All && type != WorkflowEntityType.Expense)
+            {
+                return;
+            }
+
+            Guid? subject = await ResolveSubjectEmployeeIdAsync(type, entityId, cancellationToken);
+            if (subject is null || subject == _currentUser.EmployeeId
+                || !await _context.CanViewEmployeeAsync(subject.Value, _dataScope, permission, cancellationToken))
+            {
+                throw AppException.Forbidden(subject == _currentUser.EmployeeId ? "Bạn không tự duyệt đơn của mình được." : "Đơn này không thuộc phạm vi bạn được duyệt.");
+            }
+        }
+
         private async Task<Guid?> ResolveSubjectEmployeeIdAsync(
             string entityType,
             Guid entityId,
@@ -361,6 +406,14 @@ namespace HrmApi.Application.Common.Services
                     .Select(x => (Guid?)x.EmployeeId)
                     .FirstOrDefaultAsync(cancellationToken),
                 WorkflowEntityType.Complaint => await _context.AttendanceComplaintEntities.AsNoTracking()
+                    .Where(x => x.Id == entityId && !x.IsDeleted)
+                    .Select(x => (Guid?)x.EmployeeId)
+                    .FirstOrDefaultAsync(cancellationToken),
+                WorkflowEntityType.ShiftSwap => await _context.ShiftSwapEntities.AsNoTracking()
+                    .Where(x => x.Id == entityId && !x.IsDeleted)
+                    .Select(x => (Guid?)x.EmployeeId)
+                    .FirstOrDefaultAsync(cancellationToken),
+                WorkflowEntityType.Expense => await _context.ExpenseClaimEntities.AsNoTracking()
                     .Where(x => x.Id == entityId && !x.IsDeleted)
                     .Select(x => (Guid?)x.EmployeeId)
                     .FirstOrDefaultAsync(cancellationToken),
@@ -403,6 +456,8 @@ namespace HrmApi.Application.Common.Services
                 or WorkflowEntityType.Discipline
                 or WorkflowEntityType.RecruitmentRequest
                 or WorkflowEntityType.Complaint
+                or WorkflowEntityType.ShiftSwap
+                or WorkflowEntityType.Expense
                 ? t
                 : string.Empty;
         }

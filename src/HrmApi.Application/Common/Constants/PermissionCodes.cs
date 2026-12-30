@@ -262,6 +262,13 @@ namespace HrmApi.Application.Common.Constants
         public const string HrProcessManage = "HUMAN_RESOURCE_PROCESS_MANAGE";
         public const string PayrollPieceworkView = "PAYROLL_PIECEWORK_VIEW";
         public const string PayrollPieceworkManage = "PAYROLL_PIECEWORK_MANAGE";
+        public const string OperateShiftSwapView = "OPERATE_SHIFT_SWAP_VIEW";
+        public const string OperateShiftSwapApprove = "OPERATE_SHIFT_SWAP_APPROVE";
+        public const string OperatePunchAlertView = "OPERATE_PUNCH_ALERT_VIEW";
+        public const string OperatePunchAlertReview = "OPERATE_PUNCH_ALERT_REVIEW";
+        public const string PayrollExpenseView = "PAYROLL_EXPENSE_VIEW";
+        public const string PayrollExpenseApprove = "PAYROLL_EXPENSE_APPROVE";
+        public const string PayrollExpenseManage = "PAYROLL_EXPENSE_MANAGE";
         public const string PayrollInquiryView = "PAYROLL_INQUIRY_VIEW";
         public const string PayrollInquiryReply = "PAYROLL_INQUIRY_REPLY";
         public const string PayrollAdjustmentView = "PAYROLL_ADJUSTMENT_VIEW";

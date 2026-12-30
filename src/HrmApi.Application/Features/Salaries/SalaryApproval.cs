@@ -32,8 +32,27 @@ namespace HrmApi.Application.Features.Salaries
                     .Where(x => !x.IsDeleted && employeeIds.Contains(x.EmployeeId)
                         && x.ApplyYear == year && x.ApplyMonth == month && x.Status == SlipStatus.Approved)
                     .ToListAsync(cancellationToken);
+                List<ExpenseClaimEntity> expenses = await context.ExpenseClaimEntities
+                    .Where(x => !x.IsDeleted && employeeIds.Contains(x.EmployeeId)
+                        && (x.Status == ExpenseClaimStatus.Approved || x.Status == ExpenseClaimStatus.Paid))
+                    .ToListAsync(cancellationToken);
                 foreach (SalaryEntity salary in period)
                 {
+                    foreach (SalaryLineItemEntity line in salary.LineItems.Where(x => !x.IsDeleted && x.ItemCode == SalaryItemCode.Expense))
+                    {
+                        // Khoản đã chi riêng hoặc đã nằm trong phiếu lương tháng khác thì không trả lần nữa
+                        ExpenseClaimEntity? claim = expenses.FirstOrDefault(x => x.EmployeeId == salary.EmployeeId && ExpenseLineName(x) == line.ItemName);
+                        if (claim is null || !claim.PayWithSalary || (claim.Status == ExpenseClaimStatus.Paid && (claim.PayYear, claim.PayMonth) != (year, month)))
+                        {
+                            throw new BusinessException($"Phiếu lương tháng {month:D2}/{year} có khoản \"{line.ItemName}\" đã được chi hoặc không còn hiệu lực. Vui lòng chạy lại lương trước khi duyệt.");
+                        }
+
+                        if (claim.Status == ExpenseClaimStatus.Approved)
+                        {
+                            (claim.Status, claim.PayYear, claim.PayMonth, claim.PaidAt, claim.UpdatedAt) = (ExpenseClaimStatus.Paid, year, month, now, now);
+                        }
+                    }
+
                     List<AdvanceEntity> ownAdvances = advances.Where(x => x.EmployeeId == salary.EmployeeId).ToList();
                     if (Covers(salary, SalaryItemCode.Advance, ownAdvances.Sum(x => x.Amount)))
                     {
@@ -54,6 +73,8 @@ namespace HrmApi.Application.Features.Salaries
                 }
             }
         }
+
+        public static string ExpenseLineName(ExpenseClaimEntity claim) => $"Thanh toán {claim.Code}";
 
         public static bool Covers(SalaryEntity salary, string itemCode, decimal amount)
         {

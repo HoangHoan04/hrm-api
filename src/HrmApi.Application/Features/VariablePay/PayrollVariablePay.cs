@@ -59,7 +59,7 @@ public static class FormulaVariables
     /// <summary>Các khoản tính theo luật hoặc theo phiếu, công thức không được thay.</summary>
     public static readonly IReadOnlySet<string> Locked = new HashSet<string>
     {
-        SalaryItemCode.Bhxh, SalaryItemCode.Bhyt, SalaryItemCode.Bhtn, SalaryItemCode.Pit, SalaryItemCode.Advance, SalaryItemCode.OtherDeduction,
+        SalaryItemCode.Bhxh, SalaryItemCode.Bhyt, SalaryItemCode.Bhtn, SalaryItemCode.Pit, SalaryItemCode.Advance, SalaryItemCode.OtherDeduction, SalaryItemCode.Expense,
     };
 }
 

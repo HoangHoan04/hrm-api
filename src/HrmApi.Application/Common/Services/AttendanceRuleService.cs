@@ -252,6 +252,7 @@ namespace HrmApi.Application.Common.Services
             {
                 StandardId = std.Id,
                 AllowedRadiusMeters = std.AllowedRadiusMeters > 0 ? std.AllowedRadiusMeters : 200,
+                BlockMockedLocation = std.BlockMockedLocation,
                 LateGraceMinutes = std.LateGraceMinutes,
                 EarlyLeaveGraceMinutes = std.EarlyLeaveGraceMinutes,
                 NightStartTime = std.NightStartTime,

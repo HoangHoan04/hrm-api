@@ -41,6 +41,8 @@ public sealed class CoreApprovalService(
         [WorkflowEntityType.Leave] = ("Đơn nghỉ phép", PermissionCodes.OperateLeaveApprove, "/operate-manager/time-attendance/leave/detail/"),
         [WorkflowEntityType.Ot] = ("Đơn tăng ca", PermissionCodes.OperateOvertimeApprove, "/operate-manager/time-attendance/overtime-request"),
         [WorkflowEntityType.Complaint] = ("Khiếu nại chấm công", PermissionCodes.OperateAttendanceComplaintReview, "/operate-manager/time-attendance/attendance-complaint"),
+        [WorkflowEntityType.ShiftSwap] = ("Đơn đổi ca", PermissionCodes.OperateShiftSwapApprove, "/operate-manager/shift/shift-swap"),
+        [WorkflowEntityType.Expense] = ("Đề nghị thanh toán", PermissionCodes.PayrollExpenseApprove, "/payroll/expense"),
         [WorkflowEntityType.Transfer] = ("Đơn điều chuyển", PermissionCodes.HrTransferApprove, "/human-resource/transfer/detail/"),
         [WorkflowEntityType.Discipline] = ("Biên bản vi phạm", PermissionCodes.DisciplineViolationApprove, "/discipline/violation/detail/"),
         [WorkflowEntityType.RecruitmentRequest] = ("Yêu cầu tuyển dụng", PermissionCodes.RecruitmentRequestApprove, "/recruitment/request/detail/"),
@@ -140,6 +142,10 @@ public sealed class CoreApprovalService(
             .Select(x => new Row { Id = x.Id, EmployeeId = x.EmployeeId, At = x.CreatedAt }),
         WorkflowEntityType.Complaint => db.AttendanceComplaintEntities.AsNoTracking().Where(x => !x.IsDeleted && x.Status == AttendanceComplaintStatus.PENDING)
             .Select(x => new Row { Id = x.Id, EmployeeId = x.EmployeeId, At = x.CreatedAt }),
+        WorkflowEntityType.ShiftSwap => db.ShiftSwapEntities.AsNoTracking().Where(x => !x.IsDeleted && x.Status == ShiftSwapStatus.Submitted)
+            .Select(x => new Row { Id = x.Id, EmployeeId = x.EmployeeId, At = x.CreatedAt }),
+        WorkflowEntityType.Expense => db.ExpenseClaimEntities.AsNoTracking().Where(x => !x.IsDeleted && x.Status == ExpenseClaimStatus.Submitted)
+            .Select(x => new Row { Id = x.Id, EmployeeId = x.EmployeeId, At = x.CreatedAt }),
         WorkflowEntityType.Transfer => db.TransferEmployeeEntities.AsNoTracking().Where(x => !x.IsDeleted && x.Status == TransferStatus.Pending)
             .Select(x => new Row { Id = x.Id, EmployeeId = x.EmployeeId, At = x.CreatedAt }),
         WorkflowEntityType.Discipline => db.ViolationEntities.AsNoTracking().Where(x => !x.IsDeleted && x.Status == ViolationStatus.Pending)
@@ -208,6 +214,14 @@ public sealed class CoreApprovalService(
                 .Where(x => !x.IsDeleted && x.ApproverId == me && x.ReviewedAt != null && (x.Status == AttendanceComplaintStatus.APPROVED || x.Status == AttendanceComplaintStatus.REJECTED))
                 .OrderByDescending(x => x.ReviewedAt).Take(MaxDone)
                 .Select(x => new Row { Type = WorkflowEntityType.Complaint, Id = x.Id, At = x.ReviewedAt!.Value, Status = x.Status == AttendanceComplaintStatus.APPROVED ? "APPROVED" : "REJECTED" }).ToListAsync(ct));
+            result.AddRange(await db.ShiftSwapEntities.AsNoTracking()
+                .Where(x => !x.IsDeleted && x.ApproverId == me && x.ReviewedAt != null && (x.Status == ShiftSwapStatus.Approved || x.Status == ShiftSwapStatus.Rejected))
+                .OrderByDescending(x => x.ReviewedAt).Take(MaxDone)
+                .Select(x => new Row { Type = WorkflowEntityType.ShiftSwap, Id = x.Id, At = x.ReviewedAt!.Value, Status = x.Status }).ToListAsync(ct));
+            result.AddRange(await db.ExpenseClaimEntities.AsNoTracking()
+                .Where(x => !x.IsDeleted && x.ApproverId == me && x.ReviewedAt != null && x.Status != ExpenseClaimStatus.Submitted)
+                .OrderByDescending(x => x.ReviewedAt).Take(MaxDone)
+                .Select(x => new Row { Type = WorkflowEntityType.Expense, Id = x.Id, At = x.ReviewedAt!.Value, Status = x.Status == ExpenseClaimStatus.Rejected ? "REJECTED" : "APPROVED" }).ToListAsync(ct));
             result.AddRange(await db.RecruitmentRequestEntities.AsNoTracking()
                 .Where(x => !x.IsDeleted && x.ApprovedByEmployeeId == me && x.ApprovedAt != null)
                 .OrderByDescending(x => x.ApprovedAt).Take(MaxDone)
@@ -252,6 +266,22 @@ public sealed class CoreApprovalService(
                         return Build(x.Id, null, $"{who} khiếu nại công ngày {x.WorkDate:dd/MM/yyyy}", x.Reason, who, x.CreatedAt,
                             ("Ngày", x.WorkDate.ToString("dd/MM/yyyy")), ("Giờ vào đề nghị", x.RequestedCheckInTime?.ToString("hh\\:mm")),
                             ("Giờ ra đề nghị", x.RequestedCheckOutTime?.ToString("hh\\:mm")), ("Phòng ban", x.Employee.Department?.Name), ("Lý do", x.Reason));
+                    })];
+            case WorkflowEntityType.ShiftSwap:
+                return [.. (await db.ShiftSwapEntities.AsNoTracking().Include(x => x.Employee!.Department).Include(x => x.PeerEmployee).Where(x => ids.Contains(x.Id)).ToListAsync(ct))
+                    .Select(x =>
+                    {
+                        string who = Name(x.Employee!.FullName, x.Employee.LastName, x.Employee.FirstName), peer = Name(x.PeerEmployee!.FullName, x.PeerEmployee.LastName, x.PeerEmployee.FirstName);
+                        return Build(x.Id, x.Code, x.PeerWorkDate is null ? $"{who} nhờ {peer} làm thay ngày {x.WorkDate:dd/MM/yyyy}" : $"{who} đổi ca với {peer}", x.Reason, who, x.CreatedAt,
+                            ("Ca của người xin đổi", x.WorkDate.ToString("dd/MM/yyyy")), ("Ca nhận lại", x.PeerWorkDate?.ToString("dd/MM/yyyy")), ("Phòng ban", x.Employee.Department?.Name), ("Lý do", x.Reason));
+                    })];
+            case WorkflowEntityType.Expense:
+                return [.. (await db.ExpenseClaimEntities.AsNoTracking().Include(x => x.Employee!.Department).Where(x => ids.Contains(x.Id)).ToListAsync(ct))
+                    .Select(x =>
+                    {
+                        string who = Name(x.Employee!.FullName, x.Employee.LastName, x.Employee.FirstName);
+                        return Build(x.Id, x.Code, $"{who} đề nghị thanh toán {x.TotalAmount.ToString("#,0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))} đ", x.Title, who, x.CreatedAt,
+                            ("Nội dung", x.Title), ("Nơi đến", x.Destination), ("Thời gian", x.IsTrip ? $"{x.FromDate:dd/MM/yyyy} đến {x.ToDate:dd/MM/yyyy}" : null), ("Phòng ban", x.Employee.Department?.Name));
                     })];
             case WorkflowEntityType.Transfer:
                 return [.. (await db.TransferEmployeeEntities.AsNoTracking().Include(x => x.Employee!.Department)

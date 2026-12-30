@@ -26,6 +26,7 @@ namespace HrmApi.Application.Common.Interfaces
     {
         public Guid? StandardId { get; set; }
         public int AllowedRadiusMeters { get; set; } = 200;
+        public bool BlockMockedLocation { get; set; } = true;
         public int LateGraceMinutes { get; set; }
         public int EarlyLeaveGraceMinutes { get; set; }
         public TimeSpan NightStartTime { get; set; } = new(22, 0, 0);

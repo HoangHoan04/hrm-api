@@ -482,6 +482,13 @@ namespace HrmApi.Application.Features.Salaries.Commands
                     && (x.Status == SlipStatus.Approved || x.Status == SlipStatus.Applied))
                 .ToListAsync(ct);
 
+            List<ExpenseClaimEntity> expenses = await _context.ExpenseClaimEntities.AsNoTracking()
+                .Where(x => !x.IsDeleted && x.PayWithSalary && empIds.Contains(x.EmployeeId)
+                    // Đơn duyệt sau khi đã tính lương kỳ trước thì trả ở kỳ này
+                    && ((x.Status == ExpenseClaimStatus.Approved && (x.PayYear < request.Year || (x.PayYear == request.Year && x.PayMonth <= request.Month)))
+                        || (x.Status == ExpenseClaimStatus.Paid && x.PayYear == request.Year && x.PayMonth == request.Month)))
+                .ToListAsync(ct);
+
             LegalRateConfigEntity? legal = await _context.LegalRateConfigEntities.AsNoTracking()
                 .FirstOrDefaultAsync(x => !x.IsDeleted && x.Year == request.Year, ct);
             decimal personalDeduction = legal?.PersonalDeduction > 0
@@ -672,6 +679,15 @@ namespace HrmApi.Application.Features.Salaries.Commands
                 variablePay.AddPieceWorkAndCommission(emp.Id, lines);
                 item.Variables = variablePay.Variables(emp.Id, summary, basicFull, basicPaid, standardDays, actualDays, emp.JoinDate, deps);
                 variablePay.ApplyFormulas(emp.CompanyId, config?.Id, lines, item.Variables, item.Warnings);
+
+                // Tiền công ty hoàn lại khoản đã chi, không phải thu nhập chịu thuế
+                foreach (ExpenseClaimEntity claim in expenses.Where(x => x.EmployeeId == emp.Id).OrderBy(x => x.Code))
+                {
+                    SalaryLineItemEntity line = PayrollLineFactory.Income(
+                        SalaryItemCode.Expense, SalaryApproval.ExpenseLineName(claim), claim.ApprovedAmount ?? claim.TotalAmount, 95, claim.Title);
+                    line.IsTaxable = false;
+                    lines.Add(line);
+                }
 
                 item.InsuranceBase = insurable;
                 decimal insuranceBase = Math.Min(insurable, VietnamInsuranceCap.SocialAndHealth(request.Year, request.Month));

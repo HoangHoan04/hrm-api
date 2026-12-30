@@ -9,6 +9,14 @@ namespace HrmApi.Application.DTOs.Timekeeping
 
         /// <summary>Lúc bấm chấm công khi máy mất mạng (UTC). Bỏ trống khi có mạng: lấy giờ máy chủ.</summary>
         public DateTime? PunchedAt { get; set; }
+
+        /// <summary>Mã cố định của lần cài ứng dụng trên máy, để biết một điện thoại chấm cho nhiều người.</summary>
+        public string? DeviceId { get; set; }
+        public string? DeviceName { get; set; }
+
+        /// <summary>Hệ điều hành báo vị trí do ứng dụng giả lập đưa ra.</summary>
+        public bool IsMocked { get; set; }
+        public double? AccuracyMeters { get; set; }
     }
 
     public class MobileTodayDto
