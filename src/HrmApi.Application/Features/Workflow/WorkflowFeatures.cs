@@ -30,7 +30,8 @@ namespace HrmApi.Application.Features.Workflow
         public async Task<List<WorkflowInboxItemDto>> Handle(
             GetWorkflowInboxQuery request, CancellationToken cancellationToken)
         {
-            Guid employeeId = request.EmployeeId is { } eid && eid != Guid.Empty
+            // Chỉ quản trị viên xem được hộp duyệt của người khác
+            Guid employeeId = request.EmployeeId is { } eid && eid != Guid.Empty && (_currentUser.IsAdmin || eid == _currentUser.EmployeeId)
                 ? eid
                 : _currentUser.EmployeeId
                   ?? throw new BusinessException("Tài khoản chưa gắn nhân viên.");

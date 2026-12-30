@@ -71,6 +71,7 @@ Giá trị không bí mật đặt trong `appsettings.json`. Bí mật đặt b�
 | `Swagger__Enabled`                                                                    | Bật tắt Swagger; mặc định chỉ bật ở Development              |
 | `Encryption__Key`                                                                     | Khóa mã hóa mật khẩu dịch vụ ngoài; trống thì dùng khóa JWT  |
 | `Authentication__Google__*`, `Authentication__Microsoft__*`                           | Đăng nhập Google, Microsoft (xem mục Tích hợp)               |
+| `Core__Url`, `Core__ClientId`, `Core__ClientSecret`, `Core__RedirectUri`, `Core__WebUrl`, `Core__InternalUrl` | Nối với Core Platform (xem mục Tích hợp); để trống thì HRM chạy riêng |
 | `Outbox__IntervalSeconds`                                                             | Chu kỳ gửi tin chờ, mặc định 5 giây                          |
 | `PeriodicJobs__IntervalHours`                                                         | Chu kỳ tác vụ nền, mặc định 1 giờ                            |
 | `PeriodicJobs__ContractExpiryWithinDays`                                              | Báo trước hợp đồng sắp hết hạn, mặc định 30 ngày             |
@@ -97,6 +98,14 @@ Không ghi mật khẩu hay khóa vào `appsettings.json`. Trước khi chạy t
 - **Đăng nhập** sai 5 lần khóa 15 phút; có xác thực hai bước (TOTP), quên mật khẩu qua OTP email, xem và thu hồi phiên; token làm mới sống 7 ngày.
 
 ## Tích hợp
+
+### Nối với Core Platform
+
+1. Ở Core Admin, vào **Phân hệ → Nối phân hệ**, chọn HRM, nhập địa chỉ API kèm `/api` (ví dụ `https://hrm.congty.vn/api`) và địa chỉ trang quản trị HRM.
+2. Chép `ClientId`, `ClientSecret` Core vừa hiện (chỉ hiện một lần) và `redirectUri` vào `Core__ClientId`, `Core__ClientSecret`, `Core__RedirectUri`. Đặt `Core__Url` là địa chỉ Core, `Core__WebUrl` là địa chỉ trang quản trị HRM. `Core__InternalUrl` chỉ cần khi máy chủ gọi Core bằng địa chỉ nội bộ khác.
+3. Khởi động lại HRM, rồi bấm kiểm tra kết nối ở Core.
+
+Sau khi nối: HRM gửi nhân viên và phòng ban sang Core, trang đăng nhập có thêm nút **Đăng nhập bằng Core**, đơn chờ duyệt hiện ở hộp duyệt chung, trường tùy chỉnh khai ở Core hiện trên hồ sơ nhân viên. Tài khoản được khớp theo mã nhân viên, không có thì theo email. Trang quản trị và API phải cùng tên miền gốc, vì bước đăng nhập dùng cookie. Đăng nhập bằng mật khẩu của HRM vẫn dùng được.
 
 ### Đăng nhập Google, Microsoft
 
